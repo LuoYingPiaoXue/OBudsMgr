@@ -77,3 +77,30 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "Uploaded files"):
             publish.publish(tag, files, notes)
         self.assertFalse(any(c.args[:2] == ("release", "edit") for c in self.gh.call_args_list))
+
+    @patch("publish.time.sleep")
+    def test_delayed_draft_visibility_only_retries_reads(self, sleep):
+        tag = "v1.0.0-alpha.2"
+        files, notes = self.build(tag)
+        draft = dict(id=1, body="<!-- OBudsMgr Actions run 123 at abc -->",
+                     prerelease=True, draft=True, assets=[])
+        assets = [dict(name=p.name, state="uploaded", digest="sha256:" + checksum(p).split()[0])
+                  for p in files]
+        self.gh.side_effect = ["abc", "", "", "", json.dumps(dict(draft, body=None)),
+                               json.dumps(draft), "", json.dumps(dict(draft, assets=assets)),
+                               "abc", "published"]
+        publish.publish(tag, files, notes)
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [1, 2])
+        self.assertEqual([c.args[1] for c in self.gh.call_args_list if c.args[0] == "release"],
+                         ["create", "upload", "edit"])
+
+    @patch("publish.time.sleep")
+    def test_missing_draft_times_out_without_upload(self, sleep):
+        tag = "v1.0.0"
+        files, notes = self.build(tag)
+        self.gh.side_effect = ["abc", "", "created"] + [""] * 6
+        with self.assertRaisesRegex(SystemExit, "not visible"):
+            publish.publish(tag, files, notes)
+        self.assertEqual(sleep.call_count, 5)
+        self.assertEqual([c.args[1] for c in self.gh.call_args_list if c.args[0] == "release"],
+                         ["create"])

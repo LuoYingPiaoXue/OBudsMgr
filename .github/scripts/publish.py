@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import time
 
 from assets import checksum, downloads
 from version import TAG
@@ -79,6 +80,16 @@ def publish(tag, paths, notes):
         gh("release", "create", tag, *flags, "--draft", "--verify-tag", "--target", sha,
            "--title", f"OBudsMgr {tag}", "--generate-notes", "--notes", f"{notes}\n\n{marker}")
         release = lookup()
+        # The release list can lag behind creation, including generated notes.
+        # Retry reads only. Never create a second draft or skip the owner check.
+        for delay in (1, 2, 4, 8, 16):
+            if release and (not release["draft"] or marker in (release["body"] or "")):
+                break
+            print(f"Waiting {delay}s for the draft of {tag} to appear in GitHub's release list")
+            time.sleep(delay)
+            release = lookup()
+        if not release:
+            raise SystemExit("Draft created but not visible yet. Re-run the failed release job.")
     if (not release or not release["draft"] or marker not in (release["body"] or "")
             or release["prerelease"] != prerelease):
         raise SystemExit("Cannot resume a draft from a different run or commit")
