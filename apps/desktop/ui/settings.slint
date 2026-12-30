@@ -1,0 +1,434 @@
+import { Action } from "widgets.slint";
+import { Theme, ThemeMode } from "theme.slint";
+import { Motion, PageEntry } from "motion.slint";
+
+export enum TrayStyle { number, logo, battery, dual }
+
+// Independent of the active theme and the connected headset. The system
+// option shows both halves of the same preview side by side.
+component MiniWindow inherits Rectangle {
+    in property <bool> night;
+    background: night ? #10111b : #1b1a37;
+    private property <length> rail: self.width * 0.19;
+    Image {
+        x: root.rail * 0.29; y: root.height * 0.105;
+        width: root.rail * 0.42; height: self.width;
+        source: @image-url("art/icon.svg");
+    }
+    for index in 3: Rectangle {
+        x: root.rail * 0.22; y: root.height * (0.37 + index * 0.145);
+        width: root.rail * 0.56; height: root.height * 0.048;
+        border-radius: 4px; background: index == 0 ? #b7aaff : #55556c;
+    }
+    Rectangle {
+        x: root.rail; width: parent.width - self.x; height: parent.height; y: 0;
+        background: root.night ? @linear-gradient(115deg,#161626,#483a84) :
+            @linear-gradient(115deg,#27234d,#8271de);
+        Rectangle {
+            x: parent.width * 0.08; width: parent.width * 0.34;
+            y: parent.height * 0.18; height: parent.height * 0.06;
+            border-radius: 4px; background: #eeeaff;
+        }
+        Rectangle {
+            x: parent.width * 0.08; width: parent.width * 0.22;
+            y: parent.height * 0.30; height: parent.height * 0.045;
+            border-radius: 4px; background: #b6aee2;
+        }
+        for right in [false, true]: Image {
+            width: min(parent.width * 0.154, parent.height * 0.32); height: self.width;
+            x: parent.width * (right ? 0.75 : 0.60); y: parent.height * 0.14;
+            source: right ? @image-url("art/right.svg") : @image-url("art/left.svg");
+            colorize: white;
+        }
+        Rectangle {
+            y: parent.height / 2; height: parent.height / 2;
+            width: parent.width;
+            border-top-left-radius: 7px; border-top-right-radius: 7px;
+            background: root.night ? #161722 : #ecedf7;
+            for index in 3: Rectangle {
+                x: parent.width * (0.056 + index * 0.302); width: parent.width * 0.28;
+                height: parent.height * 0.66;
+                background: root.night ? #2b2d40 : white; border-radius: 4px;
+                Rectangle {
+                    x: parent.width * 0.15; width: parent.width * 0.4;
+                    y: parent.height * 0.24; height: 4px; border-radius: 2px;
+                    background: root.night ? #d6d5e6 : #545571;
+                }
+                Rectangle {
+                    x: parent.width * 0.15; width: parent.width * (index == 2 ? 0.44 : 0.69);
+                    y: parent.height * 0.65; height: 3px; border-radius: 2px;
+                    background: root.night ? #a491ff : #7760e2;
+                }
+            }
+        }
+    }
+}
+
+component ThemeOption inherits Rectangle {
+    in property <ThemeMode> mode;
+    in property <string> label;
+    in property <bool> enabled;
+    callback choose();
+    private property <bool> selected: mode == Theme.mode;
+    accessible-role: radio-button;
+    accessible-label: label;
+    accessible-checked: selected;
+    accessible-enabled: enabled;
+    accessible-action-default => { if (root.enabled) { root.choose(); } }
+    border-radius: 17px;
+    border-width: keys.has-focus || selected ? 2px : 1px;
+    border-color: keys.has-focus ? Theme.accent : selected ? Theme.focus :
+        hit.has-hover ? Theme.focus.with-alpha(0.65) : Theme.border;
+    background: hit.pressed ? Theme.pressed : selected ? Theme.tint : hit.has-hover ? Theme.hover : Theme.card;
+    Rectangle {
+        x: 11px; y: 11px;
+        width: parent.width - 22px; height: parent.height - 55px;
+        border-radius: 9px; clip: true;
+        MiniWindow { width: parent.width; height: parent.height; night: root.mode == ThemeMode.dark; }
+        if root.mode == ThemeMode.system: Rectangle {
+            x: parent.width / 2; width: parent.width - self.x; height: parent.height;
+            clip: true;
+            MiniWindow { x: -parent.x; width: root.width - 22px; height: parent.height; night: true; }
+            Rectangle { x: 0; width: 1px; height: parent.height; background: #ffffff66; }
+        }
+    }
+    Text {
+        x: 17px; y: parent.height - 44px; height: 44px;
+        vertical-alignment: center; text: root.label;
+        font-size: 15px; font-weight: root.selected ? 650 : 550;
+        color: root.selected ? Theme.accent : Theme.text;
+    }
+    Rectangle {
+        x: parent.width - 36px; y: parent.height - 31px;
+        width: 18px; height: 18px; border-radius: 9px;
+        border-width: 1.5px; border-color: root.selected ? Theme.primary : Theme.disabled;
+        background: root.selected ? Theme.primary : transparent;
+        if root.selected: Image { width: 14px; height: 14px; source: @image-url("art/tick.svg"); colorize: white; }
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (self.enabled && (event.text == Key.Return || event.text == " ")) {
+                if (!event.repeat) { root.choose(); }
+                return accept;
+            }
+            return reject;
+        }
+    }
+    hit := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.choose(); } }
+}
+
+component SettingLabel inherits Rectangle {
+    in property <image> glyph;
+    in property <string> title;
+    in property <string> note;
+    in property <bool> warning;
+    Rectangle {
+        x: 16px; width: 36px; height: 36px; border-radius: 10px;
+        background: Theme.tint;
+        Image { source: root.glyph; width: 21px; height: 21px; colorize: Theme.accent; }
+    }
+    Text {
+        x: 64px; y: parent.height / 2 - 21px; height: 21px; vertical-alignment: center;
+        text: root.title; font-size: 14px; font-weight: 600; color: Theme.text;
+    }
+    Text {
+        x: 64px; y: parent.height / 2 + 2px; width: parent.width - 64px;
+        height: 18px; vertical-alignment: center; overflow: elide;
+        text: root.note; font-size: 12px; color: root.warning ? Theme.danger : Theme.muted;
+    }
+}
+
+component SettingToggle inherits Rectangle {
+    in property <image> glyph;
+    in property <string> title;
+    in property <string> note;
+    in property <bool> warning;
+    in property <bool> checked;
+    in property <bool> enabled;
+    callback toggle();
+    border-top-left-radius: 16px; border-top-right-radius: 16px;
+    border-bottom-left-radius: 16px; border-bottom-right-radius: 16px;
+    background: hit.pressed ? Theme.pressed : hit.has-hover && root.enabled ? Theme.hover : Theme.card;
+    border-color: keys.has-focus ? Theme.focus : Theme.border;
+    border-width: keys.has-focus ? 2px : 1px;
+    accessible-role: checkbox;
+    accessible-label: title;
+    accessible-description: note;
+    accessible-checked: checked;
+    accessible-enabled: enabled;
+    accessible-action-default => { if (root.enabled) { root.toggle(); } }
+    SettingLabel {
+        x: 0; width: parent.width - 80px; height: parent.height;
+        glyph: root.glyph; title: root.title; note: root.note; warning: root.warning;
+    }
+    Rectangle {
+        x: parent.width - 66px; width: 44px; height: 24px; border-radius: 12px;
+        background: root.checked ? Theme.primary : Theme.disabled;
+        opacity: root.enabled ? 1 : 0.5;
+        Rectangle {
+            x: root.checked ? 23px : 3px; width: 18px; height: 18px; border-radius: 9px;
+            background: white;
+            animate x { duration: Motion.enabled ? 125ms : 0ms; easing: ease-out; }
+        }
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (self.enabled && (event.text == Key.Return || event.text == " ")) {
+                if (!event.repeat) { root.toggle(); }
+                return accept;
+            }
+            return reject;
+        }
+    }
+    hit := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.toggle(); } }
+}
+
+component StyleOption inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <bool> enabled;
+    in property <bool> on-dark;
+    callback choose();
+    accessible-role: radio-button;
+    accessible-label: label;
+    accessible-checked: selected;
+    accessible-enabled: enabled;
+    accessible-action-default => { if (root.enabled) { root.choose(); } }
+    border-radius: 8px;
+    border-width: keys.has-focus ? 2px : 0px;
+    border-color: on-dark ? #d0c6ff : Theme.focus;
+    background: on-dark ? (selected ? #f8f7ff : hit.pressed ? #ffffff38 :
+        hit.has-hover && root.enabled ? #ffffff1b : transparent) :
+        selected ? Theme.primary : hit.pressed ? Theme.pressed :
+        hit.has-hover && root.enabled ? Theme.tint-hover : transparent;
+    animate background { duration: Motion.enabled ? 120ms : 0ms; easing: ease-out; }
+    Text {
+        text: root.label; font-size: 13px; font-weight: root.selected ? 600 : 500;
+        color: root.on-dark ? (root.selected ? #383063 : #eeeaff) :
+            root.selected ? white : Theme.body;
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (self.enabled && (event.text == Key.Return || event.text == " ")) {
+                if (!event.repeat) { root.choose(); }
+                return accept;
+            }
+            return reject;
+        }
+    }
+    hit := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.choose(); } }
+}
+
+export component SettingsPanel inherits Rectangle {
+    in property <bool> enabled;
+    in property <bool> animations;
+    in property <bool> system-animations;
+    in property <bool> save-error;
+    in property <TrayStyle> tray-style;
+    in property <bool> close-to-tray;
+    in property <bool> tray-available;
+    in property <bool> autostart;
+    in property <bool> autostart-available;
+    in property <string> autostart-error;
+    in property <bool> start-hidden;
+    in property <bool> auto-connect;
+    in property <string> last-device;
+    callback set-autostart(bool);
+    callback update-startup(bool, bool);
+    callback update(ThemeMode, bool, TrayStyle, bool);
+    callback toggle-size();
+    callback open-panel();
+    private property <length> inset: max(24px, (root.width - 900px) / 2);
+    private property <length> head: clamp(root.height * 0.20 - 34px, 76px, 146px);
+    private property <length> content-top: root.head + clamp(root.height * 0.04 - 4px, 18px, 40px);
+    private property <bool> startup;
+    background: Theme.canvas;
+    Rectangle {
+        width: parent.width; height: root.head + 26px; y: 0;
+        background: Theme.hero; clip: true;
+        Image {
+            x: root.width - root.inset - self.width * 0.78;
+            y: root.head * 0.63 - self.height / 2;
+            width: root.head * 4; height: self.width;
+            source: @image-url("art/orbits.svg"); opacity: Theme.dark ? 0.45 : 0.8;
+        }
+        Text {
+            x: root.inset; y: 0; height: root.head; vertical-alignment: center;
+            text: "设置"; color: white; font-size: 26px; font-weight: 650;
+        }
+        WindowMoveArea {
+            x: 6px; y: 6px; width: parent.width - 12px; height: root.head - 6px;
+            TouchArea { double-clicked => { root.toggle-size(); } }
+        }
+        Rectangle {
+            x: root.inset + 84px; y: (root.head - self.height) / 2;
+            width: 228px; height: 40px; border-radius: 12px;
+            background: #0c0a244d; border-width: 1px; border-color: #ffffff24;
+            HorizontalLayout {
+                padding: 4px; spacing: 2px;
+                for startup-tab in [false, true]: StyleOption {
+                    enabled: root.enabled; on-dark: true;
+                    selected: root.startup == startup-tab;
+                    label: startup-tab ? "启动与连接" : "外观与托盘";
+                    choose => { root.startup = startup-tab; }
+                }
+            }
+        }
+    }
+    Rectangle {
+        y: root.head; width: root.width; height: root.height - root.head;
+        border-top-left-radius: 24px; border-top-right-radius: 24px;
+        background: Theme.canvas;
+    }
+    if !root.startup: PageEntry {
+        x: root.inset; top: root.content-top;
+        width: root.width - 2 * root.inset; height: root.height - self.top;
+        Text {
+            x: 1px; y: 0; height: 26px; vertical-alignment: center;
+            text: "外观主题"; font-size: 18px; font-weight: 650; color: Theme.text;
+        }
+        if root.save-error || Theme.mode == ThemeMode.system: Text {
+            x: parent.width - self.width; y: 0; height: 26px; vertical-alignment: center;
+            font-size: 13px; color: root.save-error ? Theme.danger : Theme.muted;
+            text: root.save-error ? "偏好已生效，但未能保存到本机。请检查配置目录的写入权限。" :
+                Theme.dark ? "系统当前为深色" : "系统当前为浅色";
+        }
+        options := HorizontalLayout {
+            x: 0; y: 36px; spacing: 14px;
+            width: parent.width; height: clamp(root.height * 0.4 - 82px, 140px, 210px);
+            for item in [
+                { mode: ThemeMode.system, label: "跟随系统" },
+                { mode: ThemeMode.light, label: "浅色" },
+                { mode: ThemeMode.dark, label: "深色" }
+            ]: ThemeOption {
+                mode: item.mode; label: item.label; enabled: root.enabled;
+                choose => { root.update(item.mode, root.animations, root.tray-style, root.close-to-tray); }
+            }
+        }
+        motion-row := SettingToggle {
+            x: 0; y: options.y + options.height + 12px;
+            width: parent.width; height: 64px;
+            enabled: root.enabled; checked: root.animations;
+            glyph: @image-url("art/motion.svg"); title: "界面动效";
+            note: root.animations && !root.system-animations ? "系统已关闭动画，动效暂不生效" :
+                "页面切换、按钮反馈和 3D 模型的惯性旋转";
+            toggle => { root.update(Theme.mode, !root.animations, root.tray-style, root.close-to-tray); }
+        }
+        tray-title := Text {
+            x: 1px; y: motion-row.y + motion-row.height + 18px; height: 26px; vertical-alignment: center;
+            text: "系统与托盘"; font-size: 18px; font-weight: 650; color: Theme.text;
+        }
+        Action {
+            x: parent.width - self.width + 6px; y: tray-title.y - 3px; height: 32px;
+            enabled: root.enabled && root.tray-available;
+            glyph: @image-url("art/jump.svg"); label: "打开快捷面板";
+            activated => { root.open-panel(); }
+        }
+        style-row := Rectangle {
+            x: 0; y: tray-title.y + 36px;
+            width: parent.width; height: 64px;
+            background: Theme.card; border-radius: 16px;
+            border-bottom-left-radius: 0; border-bottom-right-radius: 0;
+            border-color: Theme.border; border-width: 1px;
+            SettingLabel {
+                x: 0; width: choices.x - 10px; height: parent.height;
+                glyph: @image-url("art/overview.svg"); title: "托盘图标";
+                note: !root.tray-available ? "系统托盘暂不可用" :
+                    root.tray-style == TrayStyle.logo ? "始终显示应用图标" :
+                    root.tray-style == TrayStyle.dual ? "分别显示左耳和右耳电量" : "显示左右耳中较低的电量";
+            }
+            choices := Rectangle {
+                x: parent.width - self.width - 18px; width: 336px; height: 40px;
+                border-radius: 11px; background: Theme.raised;
+                opacity: root.tray-available ? 1 : 0.5;
+                HorizontalLayout {
+                    padding: 3px; spacing: 2px;
+                    for item in [
+                        { value: TrayStyle.number, label: "数字电量" },
+                        { value: TrayStyle.logo, label: "应用图标" },
+                        { value: TrayStyle.battery, label: "电池图标" },
+                        { value: TrayStyle.dual, label: "双耳电量" }
+                    ]: StyleOption {
+                        enabled: root.enabled && root.tray-available;
+                        selected: item.value == root.tray-style; label: item.label;
+                        choose => { root.update(Theme.mode, root.animations, item.value, root.close-to-tray); }
+                    }
+                }
+            }
+        }
+        SettingToggle {
+            x: 0; y: style-row.y + style-row.height - 1px;
+            width: parent.width; height: 68px;
+            border-top-left-radius: 0; border-top-right-radius: 0;
+            enabled: root.enabled && root.tray-available; checked: root.tray-available && root.close-to-tray;
+            glyph: @image-url("art/tray.svg"); title: "关闭窗口时最小化到托盘";
+            note: !root.tray-available ? "托盘不可用，关闭窗口将退出应用" :
+                root.close-to-tray ? "在后台保持连接，右键点击托盘图标可退出应用" : "关闭窗口将退出应用";
+            toggle => { root.update(Theme.mode, root.animations, root.tray-style, !root.close-to-tray); }
+        }
+    }
+    if root.startup: PageEntry {
+        x: root.inset; top: root.content-top;
+        width: root.width - 2 * root.inset; height: root.height - self.top;
+        Text {
+            x: 1px; y: 0; height: 26px; vertical-alignment: center;
+            text: "启动方式"; font-size: 18px; font-weight: 650; color: Theme.text;
+        }
+        if root.save-error: Text {
+            x: parent.width - self.width; y: 0; height: 26px; vertical-alignment: center;
+            font-size: 13px; color: Theme.danger;
+            text: "偏好已生效，但未能保存到本机。请检查配置目录的写入权限。";
+        }
+        login := SettingToggle {
+            x: 0; y: 36px; width: parent.width; height: 80px;
+            border-bottom-left-radius: 0; border-bottom-right-radius: 0;
+            enabled: root.enabled && root.autostart-available;
+            checked: root.autostart;
+            glyph: @image-url("art/more-pc.svg"); title: "开机自启";
+            warning: root.autostart-error != "";
+            note: self.warning ? root.autostart-error : !root.autostart-available ?
+                "当前系统暂不支持开机自启" : "当前用户登录 Windows 后自动启动 OBudsMgr";
+            toggle => { root.set-autostart(!root.autostart); }
+        }
+        hidden := SettingToggle {
+            x: 0; y: login.y + login.height - 1px; width: parent.width; height: 80px;
+            border-top-left-radius: 0; border-top-right-radius: 0;
+            enabled: root.enabled && root.tray-available;
+            checked: root.tray-available && root.start-hidden;
+            glyph: @image-url("art/tray.svg"); title: "启动时隐藏主窗口";
+            note: root.tray-available ? "启动后仅显示托盘图标，再次打开 OBudsMgr 即可唤回主窗口" :
+                "系统托盘不可用，启动时将显示主窗口";
+            toggle => { root.update-startup(!root.start-hidden, root.auto-connect); }
+        }
+        connection-title := Text {
+            x: 1px; y: hidden.y + hidden.height + 20px; height: 26px; vertical-alignment: center;
+            text: "耳机连接"; font-size: 18px; font-weight: 650; color: Theme.text;
+        }
+        connect := SettingToggle {
+            x: 0; y: connection-title.y + 36px; width: parent.width; height: 80px;
+            border-bottom-left-radius: 0; border-bottom-right-radius: 0;
+            enabled: root.enabled; checked: root.auto-connect;
+            glyph: @image-url("art/device.svg"); title: "自动连接上次使用的耳机";
+            note: "耳机连上电脑时自动连接，无需在启动前开盖";
+            toggle => { root.update-startup(root.start-hidden, !root.auto-connect); }
+        }
+        Rectangle {
+            x: 0; y: connect.y + connect.height - 1px; width: parent.width; height: 62px;
+            border-bottom-left-radius: 16px; border-bottom-right-radius: 16px;
+            background: Theme.card; border-width: 1px; border-color: Theme.border;
+            Text {
+                x: 64px; text: "上次连接"; font-size: 13px; color: Theme.muted;
+            }
+            Text {
+                x: 144px; width: parent.width - self.x - 24px;
+                horizontal-alignment: right; overflow: elide;
+                text: root.last-device == "" ? "首次连接成功后会记住这台耳机" : root.last-device;
+                font-size: 13px; font-weight: root.last-device == "" ? 400 : 600;
+                color: root.last-device == "" ? Theme.muted : Theme.body;
+            }
+        }
+    }
+}

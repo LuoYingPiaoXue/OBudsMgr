@@ -1,0 +1,187 @@
+import { Choice } from "noise-panel.slint";
+import { PresetButton, Preset } from "sound-panel.slint";
+import { Motion } from "motion.slint";
+import { Theme } from "theme.slint";
+
+// The heading opens the complete control panel. All choices below it stay
+// on the overview and share the same commands and confirmed state.
+component Header inherits Rectangle {
+    in property <string> title;
+    in property <string> status;
+    in property <bool> warning;
+    in property <bool> enabled;
+    callback open();
+    accessible-role: button;
+    accessible-label: title + "，" + status;
+    accessible-enabled: enabled;
+    accessible-action-default => { if (root.enabled) { root.open(); } }
+    border-radius: 10px;
+    border-color: Theme.focus;
+    border-width: keys.has-focus ? 2px : 0px;
+    private property <bool> highlighted: enabled && (touch.has-hover || keys.has-focus);
+    title-text := Text {
+        x: 4px; text: root.title;
+        font-size: parent.height < 49px ? 15px : 17px; font-weight: 650;
+        color: root.highlighted ? Theme.accent : Theme.text;
+        animate color { duration: Motion.enabled ? 115ms : 0ms; easing: ease-out; }
+    }
+    Text {
+        x: title-text.x + title-text.width + 8px; width: root.width - self.x - 22px;
+        text: root.status; horizontal-alignment: right; overflow: elide;
+        color: root.warning ? Theme.danger : Theme.accent; font-weight: 550; font-size: 13px;
+    }
+    Image {
+        private property <length> nudge: Motion.enabled && root.highlighted ? 3px : 0px;
+        animate nudge { duration: Motion.enabled ? 135ms : 0ms; easing: ease-out; }
+        x: parent.width - 18px + self.nudge; width: 17px; height: 17px;
+        source: @image-url("art/chevron.svg"); colorize: root.highlighted ? Theme.accent : Theme.subtle;
+        animate colorize { duration: Motion.enabled ? 115ms : 0ms; easing: ease-out; }
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (self.enabled && (event.text == Key.Return || event.text == " ")) {
+                if (!event.repeat) { root.open(); }
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.open(); } }
+}
+
+component Surface inherits Rectangle {
+    in property <bool> busy;
+    border-radius: 17px; background: Theme.card;
+    border-width: 1px; border-color: busy ? Theme.focus.with-alpha(0.58) : Theme.border;
+    animate border-color { duration: Motion.enabled ? 140ms : 0ms; easing: ease-out; }
+}
+
+// Only the selection bound to the headset readback can start this accent.
+// Its outer edge stays inside half of the minimum inter-button gap.
+component SelectionPulse inherits Rectangle {
+    in property <bool> selected;
+    in property <length> corner;
+    private property <float> progress: selected ? 1 : 0;
+    animate progress { duration: Motion.enabled && root.selected ? 210ms : 0ms; easing: ease-out; }
+    Rectangle {
+        private property <length> spread: 3px * root.progress;
+        x: -self.spread; y: -self.spread;
+        width: root.width + 2 * self.spread; height: root.height + 2 * self.spread;
+        border-radius: root.corner + self.spread;
+        border-width: 2px; border-color: Theme.focus;
+        opacity: root.selected ? 0.7 * (1 - root.progress) : 0;
+    }
+}
+
+export component QuickControls inherits Rectangle {
+    in property <bool> enabled;
+    in property <bool> stacked;
+    in property <int> mode;
+    in property <int> strength;
+    in property <bool> anc-busy;
+    in property <bool> anc-warning;
+    in property <string> summary;
+    in property <bool> eq-busy;
+    in property <bool> eq-warning;
+    in property <bool> eq-ready;
+    in property <string> preset;
+    in property <[Preset]> options;
+    in property <int> slot;
+    callback noise();
+    callback sound();
+    callback set-mode(int);
+    callback set-preset(int);
+
+    // Keep the tray and overview on the same confirmed selections, preset
+    // order, firmware restrictions and two-step ANC interaction.
+    private property <length> card-height: stacked ? (root.height - 10px) / 2 : root.height;
+    private property <length> inset: clamp(root.card-height * 0.10, 12px, 20px);
+    private property <length> gap: root.card-height < 154px ? 6px : 9px;
+    private property <length> head: clamp(root.card-height * 0.33, 40px, 58px);
+    private property <length> area: root.card-height - head - inset;
+    private property <bool> reducing: mode > 0 && mode == strength;
+    private property <bool> can-set: enabled && mode > 0 && !anc-busy;
+    private property <bool> levels;
+    changed mode => { root.levels = false; }
+    changed anc-busy => { if (root.anc-busy) { root.levels = false; } }
+
+    public function reset() { root.levels = false; }
+
+    function choose(mode-id: int) {
+        if (!root.can-set) { return; }
+        if (mode-id == 0 || (!root.levels && mode-id == root.strength && root.reducing)) {
+            root.levels = true;
+            return;
+        }
+        root.levels = false;
+        if (mode-id != root.mode) { root.set-mode(mode-id); }
+    }
+
+    anc := Surface {
+        busy: root.anc-busy;
+        x: 0px; y: 0px; width: root.stacked ? parent.width : (parent.width - 14px) / 2; height: root.card-height;
+        Header {
+            x: root.inset; y: 0px; height: root.head; width: parent.width - 2 * root.inset;
+            enabled: root.enabled; title: root.levels ? "降噪效果" : "降噪控制";
+            status: root.levels ? "返回模式" : root.anc-warning && root.mode != 0 ? "未切换 · " + root.summary : root.summary;
+            warning: root.anc-warning;
+            open => { if (root.levels) { root.levels = false; } else { root.noise(); } }
+        }
+        HorizontalLayout {
+            x: root.inset; y: root.head; height: root.area; width: parent.width - 2 * root.inset;
+            spacing: root.gap; opacity: root.can-set ? 1 : 0.55;
+            animate opacity { duration: Motion.enabled ? 120ms : 0ms; easing: ease-out; }
+            for option in (root.levels ? [
+                { label: "轻度", id: 6, glyph: @image-url("art/anc-light.svg") },
+                { label: "中度", id: 5, glyph: @image-url("art/anc-medium.svg") },
+                { label: "深度", id: 4, glyph: @image-url("art/anc-deep.svg") },
+                { label: "智能", id: 7, glyph: @image-url("art/anc-smart.svg") }
+            ] : [
+                { label: "降噪", id: root.strength, glyph: @image-url("art/listen-anc.svg") },
+                { label: "自适应", id: 11, glyph: @image-url("art/listen-adaptive.svg") },
+                { label: "通透", id: 8, glyph: @image-url("art/listen-ambient.svg") },
+                { label: "关闭", id: 3, glyph: @image-url("art/listen-off.svg") }
+            ]): Choice {
+                compact: true; label: option.label; glyph: option.glyph;
+                enabled: root.can-set; selected: root.mode > 0 && root.mode == option.id;
+                SelectionPulse { selected: parent.selected; corner: parent.border-radius; }
+                choose => { root.choose(option.id); }
+            }
+        }
+    }
+    Surface {
+        busy: root.eq-busy;
+        x: root.stacked ? 0px : anc.width + 14px; y: root.stacked ? anc.height + 10px : 0px;
+        width: anc.width; height: root.card-height;
+        Header {
+            x: root.inset; y: 0px; height: root.head; width: parent.width - 2 * root.inset;
+            enabled: root.enabled; title: "音效调节";
+            status: root.eq-busy ? "同步中…" : root.eq-warning && root.eq-ready ? "未切换 · " + root.preset : root.preset;
+            warning: root.eq-warning;
+            open => { root.sound(); }
+        }
+        if root.options.length == 0: Rectangle {
+            x: root.inset; y: root.head; height: root.area; width: parent.width - 2 * root.inset;
+            border-radius: 10px; background: Theme.raised; clip: true;
+            Image { source: @image-url("art/sound-wave.svg"); width: parent.width; height: parent.height; image-fit: fill; opacity: 0.18; }
+            Text { text: root.eq-warning ? "请刷新状态后重试" : root.preset; color: Theme.muted; font-size: 13px; }
+        }
+        for item[i] in root.options: PresetButton {
+            private property <int> row-size: root.options.length > 4 ? 3 : 2;
+            private property <bool> bottom: i >= row-size;
+            private property <int> cols: bottom ? root.options.length - row-size : row-size;
+            width: (anc.width - 2 * root.inset + root.gap) / max(1, self.cols) - root.gap;
+            height: (root.area - root.gap) / 2;
+            x: root.inset + (bottom ? i - row-size : i) * (self.width + root.gap);
+            y: root.head + (bottom ? self.height + root.gap : 0px);
+            label: item.name; compact: true;
+            enabled: root.enabled && root.eq-ready && !root.eq-busy;
+            opacity: self.enabled ? 1 : 0.6;
+            animate opacity { duration: Motion.enabled ? 120ms : 0ms; easing: ease-out; }
+            selected: root.slot == item.slot;
+            SelectionPulse { selected: parent.selected; corner: parent.border-radius; }
+            activate => { if (self.enabled && !self.selected) { root.set-preset(item.slot); } }
+        }
+    }
+}

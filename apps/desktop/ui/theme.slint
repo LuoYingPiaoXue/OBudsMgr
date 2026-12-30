@@ -1,0 +1,55 @@
+import { Palette } from "std-widgets.slint";
+
+export enum ThemeMode { system, light, dark }
+
+// Palette receives live OS changes. An explicit override is also applied to
+// the standard Slint controls (scrollbars, tooltips and the credits panel).
+export global Theme {
+    in-out property <ThemeMode> mode: ThemeMode.system;
+    changed mode => {
+        Palette.color-scheme = mode == ThemeMode.system ? ColorScheme.unknown :
+            mode == ThemeMode.dark ? ColorScheme.dark : ColorScheme.light;
+    }
+    // When reset to unknown, Slint resolves the OS preference inside its
+    // standard palette. Read that reactive background until a scheme is known.
+    private property <color> system-bg: Palette.background;
+    out property <bool> dark: mode == ThemeMode.dark ||
+        (mode == ThemeMode.system && (Palette.color-scheme == ColorScheme.dark ||
+            (Palette.color-scheme == ColorScheme.unknown && system-bg.red < 128)));
+
+    out property <color> canvas: dark ? #14151f : #f6f7fc;
+    out property <color> card: dark ? #1f202e : #ffffff;
+    out property <color> raised: dark ? #292b3d : #f6f5fc;
+    out property <color> hover: dark ? #303247 : #efeff8;
+    out property <color> pressed: dark ? #3d3e55 : #e6e3fa;
+    out property <color> border: dark ? #323448 : #e3e4ef;
+    out property <color> divider: dark ? #343549 : #eeeef6;
+    out property <color> track: dark ? #393b50 : #e9eaf3;
+    out property <color> text: dark ? #f4f4fc : #24253b;
+    out property <color> body: dark ? #d9daec : #3e415d;
+    out property <color> muted: dark ? #b8bbd2 : #626780;
+    out property <color> subtle: dark ? #a7abc5 : #6c728b;
+    out property <color> disabled: dark ? #8a8fa8 : #85889b;
+
+    out property <color> accent: dark ? #c1b4ff : #5946bd;
+    out property <color> tint: dark ? #39325e : #eae7ff;
+    out property <color> tint-hover: dark ? #484074 : #dedaff;
+    out property <color> primary: dark ? #765ee0 : #6e57db;
+    out property <color> primary-hover: dark ? #644ad2 : #5842ca;
+    out property <color> focus: dark ? #aa96ff : #7761e2;
+    out property <color> meter: dark ? #a491ff : #7563e7;
+    out property <color> meter-good: dark ? #55dab5 : #17ab80;
+    out property <color> meter-low: dark ? #ff8d7b : #e76754;
+    out property <color> success: dark ? #75e7c5 : #087451;
+    out property <color> success-bg: dark ? #183d37 : #e0f8ed;
+    out property <color> warning: dark ? #ffc28a : #99451d;
+    out property <color> warning-bg: dark ? #4c3325 : #fff0da;
+    out property <color> danger: dark ? #ff998f : #b3342d;
+    out property <color> danger-bg: dark ? #51252e : #ffe9e8;
+    out property <color> scrim: dark ? #03041099 : #16133266;
+    out property <color> rail-start: dark ? #12121f : #1b1a37;
+    out property <color> rail-end: dark ? #10111b : #18182f;
+    out property <brush> hero: dark ?
+        @linear-gradient(115deg, #12121f 0%, #232142 48%, #483a84 100%) :
+        @linear-gradient(115deg, #1b1a37 0%, #343067 45%, #7565d2 100%);
+}

@@ -1,0 +1,39 @@
+[package]
+name = "obudsmgr"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+buds-session.workspace = true
+bytemuck = "1"
+glam = "0.30"
+gltf = { version = "1.4", default-features = false, features = ["utils"] }
+pollster = "0.4"
+wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "vulkan", "dx12", "metal", "gles"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "native-tls", "gzip"] }
+serde_json = "1"
+sha2 = { version = "0.11", default-features = false }
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+slint = { version = "1.19", default-features = false, features = ["std", "unstable-winit-030", "renderer-software", "system-tray", "compat-1-2"] }
+tokio.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+slint-build = "1.19"
+
+[dev-dependencies]
+i-slint-backend-testing = { version = "=1.19.1", features = ["renderer-software"] }
+png = "0.18"

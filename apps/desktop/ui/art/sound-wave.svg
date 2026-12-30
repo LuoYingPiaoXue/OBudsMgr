@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="384" viewBox="0 0 600 192" preserveAspectRatio="none">
+<defs>
+  <linearGradient id="ribbon" gradientUnits="userSpaceOnUse" x1="0" x2="600" y1="0" y2="0">
+    <stop stop-color="#9270ff" stop-opacity="0"/>
+    <stop offset=".34" stop-color="#8861f8"/>
+    <stop offset=".68" stop-color="#5642dd"/>
+    <stop offset="1" stop-color="#bc8bf7"/>
+  </linearGradient>
+  <linearGradient id="silk" x1="0" x2="0" y1="0" y2="1">
+    <stop stop-color="#6844ed" stop-opacity=".23"/>
+    <stop offset="1" stop-color="#b9afff" stop-opacity=".02"/>
+  </linearGradient>
+</defs>
+<path d="M75 96 C180 114 203 11 266 67 S367 190 445 105 S542 13 607 74 L607 124 C540 83 528 126 460 146 S328 43 268 101 S152 128 75 96" fill="url(#silk)"/>
+<g stroke="url(#ribbon)" fill="none" stroke-width="1.4" stroke-opacity=".64">
+  <path d="M0 96 C98 40 119 216 210 92 S313 -14 375 88 S507 249 612 49"/>
+  <path d="M0 96 C98 46 119 203 210 91 S313 -4 375 92 S507 235 612 53"/>
+  <path d="M0 96 C98 52 119 190 210 90 S313 6 375 96 S507 221 612 57"/>
+  <path d="M0 96 C98 58 119 177 210 89 S313 16 375 100 S507 207 612 61"/>
+  <path d="M0 96 C98 64 119 164 210 88 S313 26 375 104 S507 193 612 65"/>
+  <path d="M0 96 C98 70 119 151 210 87 S313 36 375 108 S507 179 612 69"/>
+  <path d="M0 96 C98 76 119 138 210 86 S313 46 375 112 S507 165 612 73"/>
+  <path d="M0 96 C98 82 119 125 210 85 S313 56 375 116 S507 151 612 77"/>
+  <path d="M0 96 C98 88 119 112 210 84 S313 66 375 120 S507 137 612 81"/>
+  <path d="M0 96 C98 94 119 99 210 83 S313 76 375 124 S507 123 612 85"/>
+  <path d="M0 96 C98 100 119 86 210 82 S313 86 375 128 S507 109 612 89"/>
+  <path d="M0 96 C98 106 119 73 210 81 S313 96 375 132 S507 95 612 93"/>
+  <path d="M0 96 C98 112 119 60 210 80 S313 106 375 136 S507 81 612 97"/>
+  <path d="M0 96 C98 118 119 47 210 79 S313 116 375 140 S507 67 612 101"/>
+  <path d="M0 96 C98 124 119 34 210 78 S313 126 375 144 S507 53 612 105"/>
+  <path d="M0 96 C98 130 119 21 210 77 S313 136 375 148 S507 39 612 109"/>
+  <path d="M0 96 C98 136 119 8 210 76 S313 146 375 152 S507 25 612 113"/>
+  <path d="M0 96 C98 142 119 -5 210 75 S313 156 375 156 S507 11 612 117"/>
+  <path d="M0 96 C98 148 119 -18 210 74 S313 166 375 160 S507 -3 612 121"/>
+</g>
+</svg>

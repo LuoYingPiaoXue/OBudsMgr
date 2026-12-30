@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = ["apps/desktop", "crates/protocol", "crates/transport", "crates/session"]
+default-members = ["apps/desktop"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[workspace.dependencies]
+buds-protocol = { path = "crates/protocol" }
+buds-transport = { path = "crates/transport" }
+buds-session = { path = "crates/session" }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = true

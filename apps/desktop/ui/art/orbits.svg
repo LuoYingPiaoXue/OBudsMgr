@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="1320" viewBox="-330 -330 660 660" fill="none">
+<defs>
+  <radialGradient id="haze"><stop stop-color="#d6ccff" stop-opacity=".42"/><stop offset=".52" stop-color="#afa1ff" stop-opacity=".23"/><stop offset="1" stop-color="#9a8af9" stop-opacity="0"/></radialGradient>
+  <linearGradient id="light" x1=".24" y1="0" x2=".60" y2="1"><stop stop-color="#e0d8ff" stop-opacity=".08"/><stop offset=".51" stop-color="#ffffff"/><stop offset="1" stop-color="#ddd8ff" stop-opacity=".35"/></linearGradient>
+</defs>
+<circle r="308" fill="url(#haze)"/>
+<g stroke="url(#light)" stroke-width=".9">
+ <circle r="110" opacity=".26"/><circle r="145" opacity=".24"/><circle r="187" opacity=".18"/><circle r="239" opacity=".13"/><circle r="306" opacity=".09"/>
+</g>
+<g fill="#f1eeff">
+ <circle cx="-183" cy="-38.5" r="2.9" opacity=".75"/><circle cx="133.5" cy="-56.6" r="2.2" opacity=".7"/>
+ <circle cx="175" cy="65.9" r="3" opacity=".7"/><circle cx="-99" cy="80" r="1.7" opacity=".5"/>
+ <circle cx="-202" cy="127.7" r="2.4" opacity=".48"/><circle cx="-90" cy="-113.7" r="1.8" opacity=".6"/>
+</g></svg>

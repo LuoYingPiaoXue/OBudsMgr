@@ -1,0 +1,215 @@
+import { Action } from "widgets.slint";
+import { Motion } from "motion.slint";
+import { Theme } from "theme.slint";
+
+export component Choice inherits Rectangle {
+    in property <string> label;
+    in property <image> glyph;
+    in property <bool> selected;
+    in property <bool> enabled;
+    in property <bool> segment;
+    in property <bool> compact;
+    in property <bool> expanded: true;
+    callback choose();
+    callback focus-primary();
+    private property <bool> interactive: root.enabled && root.expanded;
+    private property <color> ink: !selected ? Theme.body : segment || compact ? white : Theme.accent;
+
+    border-radius: compact ? 11px : segment ? 9px : 16px;
+    background: selected ? (segment || compact ? Theme.primary : Theme.tint) :
+        compact ? (touch.has-hover && interactive ? Theme.tint : Theme.raised) :
+        touch.pressed ? Theme.pressed : touch.has-hover && interactive ? (segment ? Theme.tint-hover : Theme.hover) :
+        segment ? transparent : Theme.card;
+    border-width: keys.has-focus || (selected && !segment && !compact) ? 2px : segment || compact ? 0px : 1px;
+    border-color: keys.has-focus ? Theme.accent : selected ? Theme.focus :
+        touch.has-hover && interactive ? Theme.focus.with-alpha(0.58) : Theme.border;
+    animate background { duration: Motion.enabled ? 110ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Motion.enabled ? 110ms : 0ms; easing: ease-out; }
+    accessible-role: button;
+    accessible-label: (root.segment ? "降噪效果，" : "") + root.label + (root.selected ? "，已选中" : "");
+    accessible-enabled: root.interactive;
+    accessible-action-default => { if (root.interactive) { root.choose(); } }
+    forward-focus: keys;
+    changed expanded => {
+        if (!root.expanded && keys.has-focus) { root.focus-primary(); }
+    }
+
+    if !root.segment && !root.compact && root.selected: Rectangle {
+        x: parent.width - 27px; y: 10px;
+        width: 17px; height: 17px; border-radius: 9px; background: Theme.primary;
+        Image { width: 13px; height: 13px; source: @image-url("art/tick.svg"); colorize: white; }
+    }
+    if !root.segment: Image {
+        private property <length> offset: !Motion.enabled || !root.interactive ? 0px :
+            touch.pressed ? 1px : touch.has-hover ? -2px : 0px;
+        animate offset { duration: Motion.enabled ? 110ms : 0ms; easing: ease-out; }
+        width: root.icon-size; height: self.width;
+        y: (parent.height - self.height - (root.compact ? 22px : 29px)) / 2 + self.offset;
+        source: root.glyph;
+        colorize: root.selected ? (root.compact ? white : Theme.accent) : Theme.subtle;
+    }
+    private property <length> icon-size: compact ? clamp(root.height * 0.34, 21px, 34px) :
+        clamp(root.height * 0.35, 28px, 40px);
+    Text {
+        y: root.segment ? (parent.height - self.height) / 2 :
+            (parent.height + root.icon-size - (root.compact ? 16px : 13px)) / 2;
+        height: 22px; width: parent.width;
+        vertical-alignment: center; horizontal-alignment: center;
+        text: root.label; font-size: root.segment || (root.compact && root.height < 91px) ? 13px : 15px;
+        font-weight: root.selected ? 650 : 550;
+        color: root.ink;
+    }
+    keys := FocusScope {
+        enabled: root.interactive;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (self.enabled && (event.text == Key.Return || event.text == " ")) {
+                if (!event.repeat) { root.choose(); }
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.interactive;
+        mouse-cursor: pointer;
+        clicked => { if (root.interactive) { root.choose(); } }
+    }
+}
+
+export component NoisePanel inherits Rectangle {
+    in property <int> mode;
+    in property <int> strength;
+    in property <bool> busy;
+    in property <bool> enabled;
+    in property <bool> warning;
+    in property <string> summary;
+    in property <string> hint;
+    callback refresh();
+    callback choose(int);
+
+    // Only a confirmed noise-reduction mode updates strength. The first tap
+    // with no history expands the choices without changing the device.
+    private property <bool> picking: false;
+    private property <bool> reducing: mode != 0 && mode == strength;
+    private property <bool> expanded: reducing || (picking && mode != 0);
+    private property <bool> can-select: enabled && !busy && mode != 0;
+    private property <float> reveal: expanded ? 1 : 0;
+    animate reveal { duration: Motion.enabled ? 170ms : 0ms; easing: ease-in-out; }
+    changed mode => { root.picking = false; }
+
+    function select-primary(mode-id: int) {
+        if (!root.can-select) { return; }
+        if (mode-id == 0) {
+            root.picking = !root.picking;
+            return;
+        }
+        root.picking = false;
+        if (root.mode != mode-id) { root.choose(mode-id); }
+    }
+
+    Text {
+        x: 1px; y: 15px; height: 32px;
+        text: "降噪控制"; font-size: 18px; font-weight: 650; color: Theme.text;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        x: 90px; y: 19px; height: 24px; width: status.preferred-width + 24px;
+        background: root.warning ? Theme.warning-bg : Theme.tint;
+        border-radius: 12px;
+        status := Text {
+            x: 12px; height: parent.height; vertical-alignment: center;
+            text: root.summary; color: root.warning ? Theme.warning : Theme.accent;
+            font-size: 12px; font-weight: 550;
+        }
+    }
+    Action {
+        x: parent.width - self.width + 6px; y: 13px;
+        enabled: root.enabled && !root.busy; label: "刷新模式";
+        glyph: @image-url("art/refresh.svg");
+        activated => { root.picking = false; root.refresh(); }
+    }
+
+    private property <length> area: min(236px, root.height - 105px);
+    private property <length> effects-height: clamp(root.area * 0.34, 52px, 66px);
+
+    modes := HorizontalLayout {
+        x: 0; y: 58px; width: parent.width;
+        height: root.area - (root.effects-height + 10px) * root.reveal;
+        spacing: root.width < 740px ? 10px : 14px;
+        reduction := Choice {
+            label: "降噪"; glyph: @image-url("art/listen-anc.svg");
+            enabled: root.can-select; selected: root.reducing;
+            choose => { root.select-primary(root.strength); }
+        }
+        adaptive := Choice {
+            label: "自适应"; glyph: @image-url("art/listen-adaptive.svg");
+            enabled: root.can-select; selected: root.mode == 11;
+            choose => { root.select-primary(11); }
+        }
+        ambient := Choice {
+            label: "通透"; glyph: @image-url("art/listen-ambient.svg");
+            enabled: root.can-select; selected: root.mode == 8;
+            choose => { root.select-primary(8); }
+        }
+        off := Choice {
+            label: "关闭"; glyph: @image-url("art/listen-off.svg");
+            enabled: root.can-select; selected: root.mode == 3;
+            choose => { root.select-primary(3); }
+        }
+    }
+
+    Rectangle {
+        x: 0; y: modes.y + modes.height + 10px * root.reveal;
+        width: parent.width; height: root.effects-height * root.reveal;
+        clip: true; visible: root.reveal > 0;
+        opacity: root.reveal;
+        Rectangle {
+            x: 0; y: 0; width: parent.width; height: root.effects-height;
+            border-radius: 14px; background: Theme.card;
+            border-width: 1px; border-color: Theme.border;
+            Text {
+                x: 19px; height: parent.height; vertical-alignment: center;
+                text: "降噪效果"; font-size: 14px; font-weight: 600; color: Theme.body;
+            }
+            Rectangle {
+                x: parent.width - self.width - 9px;
+                width: min(parent.width * 0.72, 580px); height: min(42px, parent.height - 14px);
+                background: Theme.raised; border-radius: 11px;
+                HorizontalLayout {
+                    padding: 3px; spacing: 2px;
+                    for level in [
+                        { index: 6, label: "轻度" },
+                        { index: 5, label: "中度" },
+                        { index: 4, label: "深度" },
+                        { index: 7, label: "智能" }
+                    ]: Choice {
+                        segment: true; label: level.label;
+                        expanded: root.expanded;
+                        enabled: root.can-select;
+                        selected: root.mode == level.index;
+                        choose => { if (root.mode != level.index) { root.choose(level.index); } }
+                        focus-primary => {
+                            if (root.mode == 11) { adaptive.focus(); }
+                            else if (root.mode == 8) { ambient.focus(); }
+                            else if (root.mode == 3) { off.focus(); }
+                            else { reduction.focus(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Image {
+        x: 0; y: modes.y + root.area + 14px;
+        source: @image-url("art/info.svg"); width: 16px; height: 16px;
+        colorize: root.warning ? Theme.danger : Theme.subtle;
+    }
+    Text {
+        x: 23px; y: modes.y + root.area + 9px;
+        width: root.width - 23px; height: 26px; vertical-alignment: center;
+        text: root.picking && !root.busy && !root.warning ? "请选择降噪效果，选定后将切换到降噪模式。" : root.hint;
+        font-size: 12px; color: root.warning ? Theme.danger : Theme.muted;
+    }
+}

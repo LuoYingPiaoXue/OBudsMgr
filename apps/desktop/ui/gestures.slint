@@ -1,0 +1,280 @@
+import { Theme } from "theme.slint";
+import { Action, EditorButton } from "widgets.slint";
+
+export struct GestureOption { value: int, name: string, detail: string }
+export struct GestureEdit {
+    side: int, group: int, act: int, title: string, initial: int,
+    shared: bool, choices: [GestureOption],
+}
+export struct GestureRow {
+    label: string, left: string, right: string, left-edit: GestureEdit, right-edit: GestureEdit,
+}
+
+component ContextButton inherits Rectangle {
+    in property <bool> enabled;
+    in property <bool> selected;
+    in property <string> label;
+    callback select();
+    background: selected ? Theme.card : touch.has-hover && enabled ? Theme.hover : transparent;
+    border-radius: 8px;
+    border-width: keys.has-focus ? 1px : 0px;
+    border-color: Theme.focus;
+    accessible-role: button;
+    accessible-label: label + (selected ? "，已选中" : "");
+    accessible-enabled: enabled;
+    accessible-action-default => { if (root.enabled) { root.select(); } }
+    Text {
+        text: root.label; color: root.selected ? Theme.accent : Theme.muted;
+        font-size: 13px; font-weight: 600;
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (self.enabled && (event.text == Key.Return || event.text == " ")) {
+                root.select();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled; mouse-cursor: pointer;
+        clicked => { root.select(); }
+    }
+}
+
+component EarCard inherits Rectangle {
+    in property <bool> right-ear;
+    in property <bool> enabled;
+    callback edit(GestureEdit);
+    in property <[GestureRow]> rows;
+    private property <length> pad: root.width < 360px ? 14px : 20px;
+    private property <length> head: clamp(root.height * 0.27, 37px, 49px);
+    private property <bool> split: rows.length > 3;
+    border-radius: 17px; border-width: 1px; border-color: Theme.border;
+    background: Theme.card;
+    Image {
+        x: root.pad; y: (root.head - self.height) / 2; width: 20px; height: 20px;
+        source: root.right-ear ? @image-url("art/right.svg") : @image-url("art/left.svg");
+        colorize: Theme.accent;
+    }
+    Text {
+        x: root.pad + 27px; y: 0; height: root.head; vertical-alignment: center;
+        text: root.right-ear ? "右耳" : "左耳"; font-weight: 650; font-size: 15px; color: Theme.text;
+    }
+    Rectangle {
+        x: root.pad; y: root.head; width: parent.width - 2 * root.pad; height: 1px;
+        background: Theme.divider;
+    }
+    if root.split: Rectangle {
+        y: root.head + 14px; width: 1px; height: parent.height - root.head - 28px;
+        background: Theme.divider;
+    }
+    if root.rows.length == 0: Text {
+        y: root.head; height: parent.height - root.head; vertical-alignment: center;
+        text: "未上报"; color: Theme.subtle;
+    }
+    for item[i] in root.rows: Rectangle {
+        private property <GestureEdit> data: root.right-ear ? item.right-edit : item.left-edit;
+        private property <bool> editable: data.choices.length > 0;
+        private property <bool> live: root.enabled && editable;
+        private property <string> value: root.right-ear ? item.right : item.left;
+        private property <length> cell-width: root.width / (root.split ? 2 : 1);
+        x: (i < 3 ? 0px : self.cell-width) + root.pad;
+        y: root.head + 5px + (i < 3 ? i : i - 3) * self.height;
+        width: self.cell-width - 2 * root.pad;
+        height: (root.height - root.head - 14px) / 3;
+        background: hit.has-hover && live ? Theme.hover : transparent;
+        border-radius: 7px;
+        border-width: keys.has-focus ? 1px : 0px;
+        border-color: Theme.focus;
+        accessible-role: button;
+        accessible-enabled: live;
+        accessible-action-default => { if (live) { root.edit(data); } }
+        accessible-label: (root.right-ear ? "右耳" : "左耳") + item.label + "，" + value;
+        Text {
+            x: 0px; text: item.label; font-size: 13px; color: Theme.muted;
+        }
+        Text {
+            width: parent.width - 40px - (parent.editable ? 15px : 0px); x: 40px;
+            text: parent.value; horizontal-alignment: right;
+            font-size: root.width < 352px ? 13px : 14px;
+            font-weight: 550;
+            color: parent.value == "未设置" || parent.value == "未上报" ? Theme.subtle : Theme.body;
+        }
+        if editable: Image {
+            x: parent.width - 14px; width: 14px; height: 14px;
+            source: @image-url("art/chevron.svg"); colorize: Theme.subtle;
+        }
+        keys := FocusScope {
+            enabled: parent.live;
+            key-pressed(event) => {
+                if (self.enabled && (event.text == Key.Return || event.text == " ")) {
+                    if (!event.repeat) { root.edit(parent.data); }
+                    return accept;
+                }
+                return reject;
+            }
+        }
+        hit := TouchArea {
+            enabled: parent.live; mouse-cursor: pointer;
+            clicked => { if (self.enabled) { root.edit(parent.data); } }
+        }
+    }
+}
+
+export component GesturePanel inherits Rectangle {
+    in property <[GestureRow]> normal;
+    in property <[GestureRow]> calls;
+    in property <bool> busy;
+    in property <bool> enabled;
+    in property <bool> warning;
+    in property <string> status;
+    in property <string> hint;
+    private property <bool> on-call;
+    private property <bool> ready: status == "";
+    private property <length> area: min(236px, root.height - 105px);
+    callback refresh();
+    callback edit(GestureEdit);
+    Text {
+        x: 1px; y: 15px; height: 32px;
+        text: "触控手势"; font-size: 18px; font-weight: 650; color: Theme.text;
+        vertical-alignment: center;
+    }
+    if root.busy: Rectangle {
+        x: 90px; y: 19px; width: 62px; height: 24px;
+        background: Theme.tint; border-radius: 12px;
+        Text { text: "同步中"; color: Theme.accent; font-size: 12px; font-weight: 550; }
+    }
+    Rectangle {
+        y: 13px; width: 164px; height: 36px;
+        background: Theme.raised; border-radius: 10px;
+        HorizontalLayout {
+            padding: 3px; spacing: 2px;
+            ContextButton {
+                label: "日常"; selected: !root.on-call; enabled: root.enabled;
+                select => { root.on-call = false; }
+            }
+            ContextButton {
+                label: "通话"; selected: root.on-call; enabled: root.enabled;
+                select => { root.on-call = true; }
+            }
+        }
+    }
+    Action {
+        x: parent.width - self.width + 6px; y: 13px;
+        enabled: root.enabled && !root.busy; label: "刷新手势";
+        glyph: @image-url("art/refresh.svg");
+        activated => { root.refresh(); }
+    }
+    if root.ready: HorizontalLayout {
+        x: 0; y: 58px; height: root.area; width: root.width; spacing: 14px;
+        EarCard {
+            rows: root.on-call ? root.calls : root.normal;
+            enabled: root.enabled && !root.busy;
+            edit(data) => { root.edit(data); }
+        }
+        EarCard {
+            right-ear: true; rows: root.on-call ? root.calls : root.normal;
+            enabled: root.enabled && !root.busy;
+            edit(data) => { root.edit(data); }
+        }
+    }
+    if !root.ready: Rectangle {
+        x: 0; y: 58px; height: root.area; width: root.width;
+        border-radius: 17px; border-width: 1px; border-color: Theme.border; background: Theme.card;
+        Image {
+            y: (parent.height - self.height) / 2 - 16px;
+            source: @image-url("art/gestures.svg"); width: 31px; height: 31px; colorize: Theme.accent;
+        }
+        Text {
+            y: parent.height / 2 + 10px; text: root.status;
+            font-size: 15px; font-weight: 550; color: Theme.body;
+        }
+    }
+    Image {
+        x: 0; y: root.area + 72px;
+        source: @image-url("art/info.svg"); width: 16px; height: 16px;
+        colorize: root.warning ? Theme.danger : Theme.subtle;
+    }
+    Text {
+        x: 23px; y: root.area + 67px; height: 26px; vertical-alignment: center;
+        width: root.width - 23px; font-size: 12px; color: root.warning ? Theme.danger : Theme.muted;
+        text: root.ready && root.on-call && !root.warning && !root.busy ?
+            "通话手势仅在来电或通话时生效。" : root.hint;
+    }
+}
+
+
+export component GestureEditor inherits Rectangle {
+    in property <GestureEdit> edit;
+    callback cancel();
+    callback apply(int);
+    private property <int> pending: edit.initial;
+    private property <length> row-height: edit.act == 5 ? 63px : 46px;
+    width: 384px; height: 158px + root.row-height * root.edit.choices.length;
+    background: Theme.card; border-radius: 20px;
+    TouchArea {}
+    Text {
+        x: 24px; y: 21px; text: root.edit.title;
+        font-size: 19px; font-weight: 660; color: Theme.text;
+    }
+    Text {
+        x: 24px; y: 51px; color: Theme.muted; font-size: 13px;
+        text: root.edit.shared ? "左右耳共用，至少选择一种模式" :
+            root.edit.group == 6 ? "通话时的操作" : "日常使用时的操作";
+    }
+    for item[i] in root.edit.choices: Rectangle {
+        x: 16px; y: 82px + i * root.row-height;
+        width: parent.width - 32px; height: root.row-height - 4px;
+        private property <bool> selected: root.edit.shared ?
+            Math.mod(Math.floor(root.pending / max(1,item.value)), 2) == 1 : root.pending == item.value;
+        function toggle() {
+            root.pending = !root.edit.shared ? item.value :
+                self.selected ? root.pending - item.value : root.pending + item.value;
+        }
+        accessible-role: button;
+        accessible-label: item.name + (selected ? "，已选择" : "");
+        accessible-action-default => { self.toggle(); }
+        background: selected ? Theme.tint : hit.has-hover ? Theme.hover : transparent;
+        border-radius: 10px;
+        border-width: keys.has-focus ? 1px : 0px; border-color: Theme.focus;
+        Text {
+            x: 13px; y: (parent.height - self.height) / 2 - (item.detail != "" ? 10px : 0px);
+            text: item.name; font-size: 14px; font-weight: 550;
+            color: parent.selected ? Theme.accent : Theme.body;
+        }
+        if item.detail != "": Text {
+            x: 13px; y: 32px; text: item.detail; font-size: 12px; color: Theme.subtle;
+        }
+        Rectangle {
+            x: parent.width - 32px; width: 18px; height: 18px;
+            border-width: 1.5px; border-radius: root.edit.shared ? 5px : 9px;
+            border-color: parent.selected ? Theme.primary : Theme.disabled;
+            background: parent.selected ? Theme.primary : transparent;
+            if parent.selected: Image {
+                source: @image-url("art/tick.svg"); colorize: white;
+                width: 14px; height: 14px;
+            }
+        }
+        keys := FocusScope {
+            key-pressed(event) => {
+                if (event.text == Key.Return || event.text == " ") {
+                    if (!event.repeat) { parent.toggle(); }
+                    return accept;
+                }
+                return reject;
+            }
+        }
+        hit := TouchArea { mouse-cursor: pointer; clicked => { parent.toggle(); } }
+    }
+    HorizontalLayout {
+        x: 22px; y: parent.height - 60px; width: parent.width - 44px; height: 38px; spacing: 12px;
+        EditorButton { label: "取消"; press => { root.cancel(); } }
+        EditorButton {
+            primary: true; label: "确认";
+            enabled: root.pending != root.edit.initial && (!root.edit.shared || root.pending > 0);
+            press => { root.apply(root.pending); }
+        }
+    }
+}

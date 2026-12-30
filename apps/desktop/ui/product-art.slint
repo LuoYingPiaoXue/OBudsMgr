@@ -1,0 +1,161 @@
+import { Motion } from "motion.slint";
+
+// All model-specific pictures arrive at runtime. An unknown model gets
+// a neutral symbol rather than an illustration of a different earbud.
+export enum ArtStyle { fallback, catalogue, pair, open-case, earbuds, detail }
+
+export component InteractiveModel inherits Rectangle {
+    in property <image> frame;
+    in property <bool> enabled;
+    in property <float> reveal: 1;
+    callback begin-rotation();
+    callback end-rotation();
+    callback rotate(float, float);
+    callback reset();
+    private property <length> last-x;
+    private property <length> last-y;
+    private property <bool> dragged;
+
+    Image {
+        width: parent.width * (0.96 + 0.04 * root.reveal);
+        height: parent.height * (0.96 + 0.04 * root.reveal);
+        y: (parent.height - self.height) / 2 + (1 - root.reveal) * 8px;
+        opacity: root.reveal;
+        source: root.frame; image-fit: contain;
+    }
+    // Leave transparent margins over the title and window edge draggable.
+    touch := TouchArea {
+        x: parent.width * 0.08; width: parent.width * 0.84;
+        enabled: root.enabled;
+        mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                root.last-x = self.mouse-x;
+                root.last-y = self.mouse-y;
+                root.dragged = false;
+                root.begin-rotation();
+            } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
+                root.end-rotation();
+            }
+        }
+        moved => {
+            if (!self.pressed || !self.enabled) { return; }
+            let dx = (self.mouse-x - root.last-x) / 1px;
+            let dy = (self.mouse-y - root.last-y) / 1px;
+            // Ignore hand jitter on a double click, then send incremental deltas.
+            if (!root.dragged && abs(dx) + abs(dy) < 3) { return; }
+            root.dragged = true;
+            root.last-x = self.mouse-x;
+            root.last-y = self.mouse-y;
+            root.rotate(dx, dy);
+        }
+        double-clicked => { if (!root.dragged && self.enabled) { root.reset(); } }
+    }
+    Rectangle {
+        y: root.height - self.height - 12px;
+        width: hint.preferred-width + 22px; height: 24px;
+        border-radius: 12px; border-width: 1px; border-color: #ffffff36;
+        background: #201d44d9;
+        opacity: root.enabled && touch.has-hover && !touch.pressed ? 1 : 0;
+        animate opacity { duration: Motion.enabled ? 120ms : 0ms; easing: ease-out; }
+        hint := Text {
+            text: "拖动旋转 · 双击复位"; color: #f6f5ff; font-size: 12px;
+        }
+    }
+}
+
+export component ModelSwitch inherits Rectangle {
+    in property <bool> enabled;
+    in-out property <bool> show-model;
+    width: 76px; height: 30px; border-radius: 15px;
+    background: touch.has-hover ? #251e56bb : #251e568c;
+    border-color: keys.has-focus ? #fff : #ffffff4d;
+    border-width: 1px;
+    accessible-role: button;
+    accessible-label: show-model ? "切换为 2D 图片" : "切换为 3D 模型";
+    accessible-enabled: enabled;
+    accessible-action-default => { if (root.enabled) { root.show-model = !root.show-model; } }
+    Rectangle {
+        x: root.show-model ? 3px : 38px;
+        width: 35px; height: 24px; border-radius: 12px;
+        background: #f7f6ff;
+        drop-shadow-blur: 4px; drop-shadow-offset-y: 1px; drop-shadow-color: #16133255;
+        animate x { duration: Motion.enabled ? 140ms : 0ms; easing: ease-out; }
+    }
+    for model in [true, false]: Text {
+        x: model ? 3px : 38px; width: 35px;
+        horizontal-alignment: center;
+        text: model ? "3D" : "2D"; font-size: 12px; font-weight: 650;
+        color: model == root.show-model ? #493998 : #f1efff;
+        animate color { duration: Motion.enabled ? 100ms : 0ms; }
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (!self.enabled) { return reject; }
+            if (event.text == Key.LeftArrow || event.text == Key.RightArrow) {
+                root.show-model = event.text == Key.LeftArrow;
+                return accept;
+            }
+            if (event.text == Key.Return || event.text == " ") {
+                root.show-model = !root.show-model;
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled; mouse-cursor: pointer;
+        clicked => { root.show-model = self.mouse-x < self.width / 2; }
+    }
+}
+
+export component ProductArt inherits Rectangle {
+    in property <ArtStyle> style;
+    in property <image> photo;
+    in property <image> right-photo;
+    if root.style == ArtStyle.earbuds: Rectangle {
+        for right in [false, true]: Image {
+            width: parent.width * 0.435; height: parent.height * 1.14;
+            x: parent.width * (right ? 0.70 : 0.30) - self.width / 2;
+            y: (parent.height - self.height) / 2;
+            source: right ? root.right-photo : root.photo;
+            image-fit: contain;
+        }
+    }
+    if root.style == ArtStyle.detail: Image {
+        width: parent.width * 0.9; height: parent.height;
+        source: root.photo; image-fit: contain;
+    }
+    if root.style == ArtStyle.fallback: Rectangle {
+        width: parent.height * 0.55; height: self.width; border-radius: self.width / 2;
+        background: #ffffff0d; border-width: 1px; border-color: #ffffff34;
+        Image {
+            width: parent.width * 0.57; height: self.width;
+            source: @image-url("art/listen-anc.svg"); colorize: #efedff;
+        }
+    }
+    if root.style == ArtStyle.catalogue: Image {
+        width: parent.width * 0.84; height: parent.height * 0.92;
+        source: root.photo; image-fit: contain;
+    }
+    if root.style == ArtStyle.open-case: Image {
+        height: parent.height * 0.88; width: self.height * 1.11;
+        source: root.photo; image-fit: contain;
+        source-clip-x: 154; source-clip-y: 218;
+        source-clip-width: 1132; source-clip-height: 1024;
+    }
+    // Verified 1440px shop photos have a transparent gap between the buds.
+    if root.style == ArtStyle.pair: Rectangle {
+        for right in [false, true]: Image {
+            height: root.height * 0.83; width: self.height * (560 / 870);
+            x: parent.width * (right ? 0.72 : 0.28) - self.width / 2;
+            y: (parent.height - self.height) / 2;
+            source: root.photo;
+            source-clip-x: right ? 718 : 158;
+            source-clip-y: 309;
+            source-clip-width: 560; source-clip-height: 870;
+            image-fit: fill;
+        }
+    }
+}

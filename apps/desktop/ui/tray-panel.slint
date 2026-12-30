@@ -1,0 +1,222 @@
+import { Theme, ThemeMode } from "theme.slint";
+import { Motion } from "motion.slint";
+import { Action, Reading } from "widgets.slint";
+import { QuickControls } from "quick-controls.slint";
+import { Preset } from "sound-panel.slint";
+
+component MiniMeter inherits Rectangle {
+    in property <string> label;
+    in property <image> glyph;
+    in property <Reading> reading;
+    in property <bool> online;
+    private property <int> percent: online ? reading.level : -1;
+    private property <color> accent: reading.charging || percent == 100 ? #71edc3 :
+        percent >= 0 && percent <= 15 ? #ffab93 : #d7ceff;
+    border-radius: 12px; background: #ffffff16;
+    border-color: #ffffff24; border-width: 1px;
+    accessible-role: text;
+    accessible-label: label + (percent < 0 ? "暂无电量" : "\{percent} %") + (online ? reading.status : "");
+    Image {
+        x: 9px; y: 9px; width: 15px; height: 15px;
+        source: root.glyph; colorize: #eeeaff;
+    }
+    Text {
+        x: 27px; y: 7px; height: 19px; vertical-alignment: center;
+        text: root.label; font-size: 12px; color: white;
+    }
+    Text {
+        x: parent.width - self.width - 9px; y: 7px; height: 19px;
+        vertical-alignment: center; font-size: 11px;
+        text: root.online ? root.reading.status : "";
+        color: root.reading.charging ? #82ffda : #e2dffc;
+    }
+    amount := Text {
+        x: 10px; y: 27px; height: 28px; vertical-alignment: center;
+        text: root.percent < 0 ? "—" : "\{root.percent}";
+        font-size: 22px; font-weight: 650;
+        color: root.percent >= 0 && root.percent <= 15 ? root.accent : white;
+    }
+    Text {
+        x: amount.x + amount.width + 3px; y: 38px;
+        text: root.percent >= 0 ? "%" : root.online ? "未上报" : "待连接";
+        font-size: 11px; font-weight: 500; color: #e2dffc;
+    }
+    if root.online && root.reading.charging: Image {
+        x: parent.width - 26px; y: 34px; width: 16px; height: 16px;
+        source: @image-url("art/bolt.svg"); colorize: root.accent;
+    }
+    Rectangle {
+        x: 10px; y: parent.height - 14px; width: parent.width - 20px;
+        height: 4px; border-radius: 2px; background: #ffffff30;
+        Rectangle {
+            x: 0; height: parent.height; width: parent.width * clamp(root.percent, 0, 100) / 100;
+            visible: root.percent > 0;
+            background: root.accent; border-radius: 2px;
+            animate width { duration: Motion.enabled ? 160ms : 0ms; easing: ease-out; }
+        }
+    }
+}
+
+export component TrayPanel inherits Window {
+    no-frame: true;
+    always-on-top: true;
+    width: 376px; height: 450px;
+    title: "OBudsMgr 快捷面板";
+    icon: @image-url("art/icon.svg");
+    default-font-size: 14px;
+    background: Theme.canvas;
+
+    in-out property <ThemeMode> theme-mode <=> Theme.mode;
+    in-out property <bool> animations <=> Motion.animations;
+    in property <string> headline;
+    in property <string> status;
+    in property <bool> scanning;
+    in property <bool> connecting;
+    in property <bool> connected;
+    in property <bool> has-device;
+    in property <Reading> left;
+    in property <Reading> right;
+    in property <Reading> case-level;
+    in property <int> anc-mode;
+    in property <int> anc-strength;
+    in property <bool> anc-busy;
+    in property <bool> anc-warning;
+    in property <string> anc-summary;
+    in property <string> eq-name;
+    in property <bool> eq-ready;
+    in property <int> eq-slot: -1;
+    in property <[Preset]> eq-options;
+    in property <bool> eq-busy;
+    in property <bool> eq-warning;
+    callback open-main();
+    callback settings();
+    callback primary();
+    callback noise();
+    callback sound();
+    callback set-anc(int);
+    callback set-eq(int);
+    callback dismiss();
+
+    // Replay on actual openings only, never on a periodic device update.
+    private property <bool> flip;
+    private property <float> progress: flip ? 1 : 0;
+    private property <float> reveal: flip ? progress : 1 - progress;
+    animate progress { duration: Motion.enabled ? 145ms : 0ms; easing: ease-out; }
+    public function prepare() {
+        controls.reset();
+        scope.focus();
+        root.flip = !root.flip;
+    }
+
+    scope := FocusScope {
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if (event.text == Key.Escape) { root.dismiss(); return accept; }
+            return reject;
+        }
+        Rectangle {
+            x: 0; y: 0; width: parent.width; height: 166px;
+            background: Theme.hero; clip: true;
+            Image {
+                x: parent.width - 294px; y: -170px;
+                width: 430px; height: self.width;
+                source: @image-url("art/orbits.svg"); opacity: 0.67;
+            }
+            Text {
+                x: 17px; y: 11px; height: 24px; width: parent.width - 80px;
+                text: root.headline; vertical-alignment: center; overflow: elide;
+                font-size: 17px; font-weight: 650; color: white;
+            }
+            Rectangle {
+                x: 18px; y: 43px; width: 7px; height: 7px; border-radius: 4px;
+                background: root.connected ? #64f6c4 : root.connecting || root.scanning ? #ffd895 : #c4c1de;
+            }
+            Text {
+                x: 31px; y: 36px; height: 20px; vertical-alignment: center;
+                text: root.status; font-size: 12px; color: #eeeaff;
+            }
+            gear := Rectangle {
+                x: parent.width - 50px; y: 15px; width: 36px; height: 36px;
+                border-radius: 11px; border-width: gear-key.has-focus ? 2px : 0px; border-color: white;
+                background: hit.pressed ? #ffffff44 : hit.has-hover ? #ffffff30 : #ffffff18;
+                accessible-role: button; accessible-label: "设置";
+                accessible-action-default => { root.settings(); }
+                Image { width: 19px; height: 19px; source: @image-url("art/settings.svg"); colorize: white; }
+                gear-key := FocusScope {
+                    key-pressed(event) => {
+                        if (event.text == Key.Return || event.text == " ") {
+                            if (!event.repeat) { root.settings(); }
+                            return accept;
+                        }
+                        return reject;
+                    }
+                }
+                hit := TouchArea { mouse-cursor: pointer; clicked => { root.settings(); } }
+            }
+            HorizontalLayout {
+                x: 12px; y: 64px; width: parent.width - 24px; height: 76px; spacing: 8px;
+                MiniMeter { label: "左耳"; glyph: @image-url("art/left.svg"); reading: root.left; online: root.connected; }
+                MiniMeter { label: "右耳"; glyph: @image-url("art/right.svg"); reading: root.right; online: root.connected; }
+                MiniMeter { label: "充电盒"; glyph: @image-url("art/case.svg"); reading: root.case-level; online: root.connected; }
+            }
+        }
+
+        Rectangle {
+            x: 0; y: 150px; width: parent.width; height: parent.height - self.y;
+            border-top-left-radius: 18px; border-top-right-radius: 18px;
+            background: Theme.canvas;
+        }
+        controls := QuickControls {
+            x: 12px; y: 160px + (1 - root.reveal) * 5px;
+            width: parent.width - 24px; height: 234px;
+            opacity: 0.5 + 0.5 * root.reveal;
+            stacked: true; visible: root.connected; enabled: root.connected;
+            mode: root.anc-mode; strength: root.anc-strength; anc-busy: root.anc-busy;
+            anc-warning: root.anc-warning; summary: root.anc-summary;
+            eq-busy: root.eq-busy; eq-ready: root.eq-ready; eq-warning: root.eq-warning;
+            preset: root.eq-name; slot: root.eq-slot; options: root.eq-options;
+            noise => { root.noise(); }
+            sound => { root.sound(); }
+            set-mode(index) => { root.set-anc(index); }
+            set-preset(index) => { root.set-eq(index); }
+        }
+        if !root.connected: Rectangle {
+            x: controls.x; y: controls.y; width: controls.width; height: controls.height;
+            opacity: controls.opacity; border-radius: 17px;
+            background: Theme.card; border-width: 1px; border-color: Theme.border;
+            Rectangle {
+                y: 39px; width: 66px; height: 66px; border-radius: 33px; background: Theme.tint;
+                Image {
+                    width: 34px; height: 34px; colorize: Theme.accent;
+                    source: root.has-device ? @image-url("art/listen-anc.svg") : @image-url("art/device.svg");
+                }
+            }
+            Text {
+                y: 123px; font-size: 17px; font-weight: 600; color: Theme.text;
+                text: root.connecting ? "正在连接耳机…" : root.scanning ? "正在查找已配对设备…" :
+                    root.has-device ? "耳机尚未连接" : "未找到已配对的耳机";
+            }
+            Text {
+                y: 157px; width: parent.width - 30px;
+                horizontal-alignment: center; wrap: word-wrap;
+                font-size: 13px; color: Theme.muted;
+                text: root.has-device ? "连接后可查看电量、切换降噪和音效" : "在系统蓝牙设置中配对耳机，再刷新设备";
+            }
+        }
+        Action {
+            x: 12px; y: 403px; height: 36px;
+            label: root.connected ? "断开连接" : root.connecting ? "取消连接" :
+                root.scanning ? "刷新中…" : root.has-device ? "连接耳机" : "刷新设备";
+            glyph: root.connected ? @image-url("art/power.svg") :
+                root.connecting ? @image-url("art/close.svg") :
+                root.has-device ? @image-url("art/device.svg") : @image-url("art/refresh.svg");
+            enabled: !root.scanning; accented: !root.connected;
+            activated => { root.primary(); }
+        }
+        Action {
+            x: parent.width - self.width - 12px; y: 403px; height: 36px;
+            label: "打开主界面"; glyph: @image-url("art/jump.svg"); accented: root.connected;
+            activated => { root.open-main(); }
+        }
+    }
+}

@@ -1,0 +1,157 @@
+import { Theme } from "theme.slint";
+import { Motion } from "motion.slint";
+
+export enum Page { overview, noise, sound, gestures, more, settings }
+
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <image> glyph;
+    in property <bool> selected;
+    in property <bool> compact;
+    in property <bool> enabled;
+    callback activated();
+
+    height: 44px;
+    border-radius: 12px;
+    background: hit.pressed ? #ffffff32 : selected ? #7364dc52 :
+        hit.has-hover ? #ffffff12 : transparent;
+    border-width: keyboard.has-focus ? 1px : 0px;
+    border-color: #b7acff;
+    animate background { duration: Motion.enabled ? 135ms : 0ms; easing: ease-out; }
+    accessible-role: button;
+    accessible-label: selected ? label + "，当前页面" : label;
+    accessible-enabled: enabled;
+    accessible-action-default => { if (root.enabled) { root.activated(); } }
+    forward-focus: keyboard;
+
+    if compact: Tooltip { text: @markdown("\{root.label}"); }
+    Image {
+        y: 12px; width: 20px; height: 20px;
+        x: root.compact ? (root.width - self.width) / 2 : 14px;
+        source: root.glyph;
+        colorize: root.selected ? #d1c8ff : hit.has-hover ? #fff : #b0b2ce;
+        animate colorize { duration: Motion.enabled ? 110ms : 0ms; easing: ease-out; }
+    }
+    if !compact: Text {
+        x: 48px; height: parent.height;
+        text: root.label; font-size: 14px;
+        font-weight: root.selected ? 620 : 500;
+        color: root.selected || hit.has-hover ? #fff : #c7c8dd;
+        animate color { duration: Motion.enabled ? 110ms : 0ms; easing: ease-out; }
+        vertical-alignment: center;
+    }
+    keyboard := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (!self.enabled) { return reject; }
+            if (event.text == Key.Return || event.text == " ") {
+                root.activated();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    hit := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.activated(); }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    in-out property <Page> page;
+    in-out property <bool> collapsed;
+    in property <bool> narrow;
+    in property <bool> enabled: true;
+    callback show-about();
+    callback toggle-size();
+
+    private property <bool> compact: root.narrow || root.collapsed;
+    private property <length> inset: 12px;
+    private property <length> section-top: 182px;
+    private property <length> section-step: 50px;
+    width: compact ? 72px : 184px;
+    background: @linear-gradient(162deg, Theme.rail-start 0%, Theme.rail-end 100%);
+
+    WindowMoveArea {
+        x: 6px; y: 6px; width: parent.width - 6px; height: 62px;
+        TouchArea { double-clicked => { root.toggle-size(); } }
+    }
+    Image {
+        x: root.compact ? (root.width - self.width) / 2 : 22px; y: 16px;
+        width: 29px; height: 29px;
+        source: @image-url("art/icon.svg");
+    }
+    if !compact: Text {
+        x: 60px; y: 10px; height: 40px;
+        vertical-alignment: center;
+        text: "OBudsMgr"; font-size: 18px; font-weight: 600; letter-spacing: -0.35px;
+        color: white;
+    }
+    overview := NavItem {
+        x: root.inset; y: 82px; width: root.width - 2 * root.inset;
+        enabled: root.enabled; compact: root.compact;
+        label: "设备概览"; glyph: @image-url("art/overview.svg");
+        selected: root.page == Page.overview;
+        activated => { root.page = Page.overview; }
+    }
+    if !compact: Text {
+        x: 26px; y: 153px;
+        text: "耳机功能"; font-size: 12px; font-weight: 500;
+        color: #9699bb;
+    }
+    Rectangle {
+        x: root.compact ? 20px : 89px; y: 161px;
+        width: parent.width - self.x - 20px; height: 1px;
+        background: #ffffff1c;
+    }
+    for entry[index] in [
+        { page: Page.noise, label: "降噪控制", glyph: @image-url("art/noise.svg") },
+        { page: Page.sound, label: "音效调节", glyph: @image-url("art/equalizer.svg") },
+        { page: Page.gestures, label: "触控手势", glyph: @image-url("art/gestures.svg") },
+        { page: Page.more, label: "更多", glyph: @image-url("art/more.svg") }
+    ]: NavItem {
+        x: root.inset; y: root.section-top + root.section-step * index; width: root.width - 2 * root.inset;
+        enabled: root.enabled; compact: root.compact;
+        label: entry.label; glyph: entry.glyph;
+        selected: root.page == entry.page;
+        activated => { root.page = entry.page; }
+    }
+    // The marker moves independently of the buttons, including in icon-only mode.
+    Rectangle {
+        private property <int> section: root.page == Page.noise ? 0 : root.page == Page.sound ? 1 :
+            root.page == Page.gestures ? 2 : 3;
+        x: root.inset; width: 3px; height: 18px;
+        y: (root.page == Page.overview ? overview.y : root.page == Page.settings ? settings.y : root.section-top + root.section-step * self.section)
+            + (overview.height - self.height) / 2;
+        border-radius: 1.5px; background: #b6a7ff;
+        animate y { duration: Motion.enabled ? 185ms : 0ms; easing: cubic-bezier(0.22, 0.75, 0.22, 1); }
+    }
+
+    Rectangle {
+        x: 20px; y: settings.y - 11px; width: parent.width - 40px; height: 1px;
+        background: #ffffff1c;
+    }
+    settings := NavItem {
+        x: root.inset; y: about.y - 48px;
+        width: root.width - 2 * root.inset;
+        enabled: root.enabled; compact: root.compact;
+        label: "设置"; glyph: @image-url("art/settings.svg");
+        selected: root.page == Page.settings;
+        activated => { root.page = Page.settings; }
+    }
+    about := NavItem {
+        x: root.inset; y: root.height - (root.narrow ? 60px : 108px);
+        width: root.width - 2 * root.inset;
+        enabled: root.enabled; compact: root.compact;
+        label: "关于"; glyph: @image-url("art/info.svg");
+        activated => { root.show-about(); }
+    }
+    if !narrow: NavItem {
+        x: root.inset; y: root.height - 60px; width: root.width - 2 * root.inset;
+        enabled: root.enabled; compact: root.compact;
+        label: root.collapsed ? "展开侧栏" : "收起侧栏";
+        glyph: root.collapsed ? @image-url("art/expand.svg") : @image-url("art/collapse.svg");
+        activated => { root.collapsed = !root.collapsed; }
+    }
+}

@@ -1,0 +1,59 @@
+import { Motion } from "motion.slint";
+
+// The window manager owns native move/resize. Controls are siblings of
+// WindowMoveArea, so button presses cannot accidentally drag the window.
+component CaptionButton inherits Rectangle {
+    in property <string> label;
+    in property <image> symbol;
+    in property <bool> destructive;
+    callback activated();
+    width: 41px;
+    height: 33px;
+    border-radius: 8px;
+    background: touch.pressed ? (destructive ? #bd303c : #ffffff37) :
+        touch.has-hover ? (destructive ? #dc3648 : #ffffff1c) : transparent;
+    animate background { duration: Motion.enabled ? 100ms : 0ms; easing: ease-out; }
+    border-width: keyboard.has-focus ? 1px : 0px;
+    border-color: #ffffff99;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { root.activated(); }
+    Image {
+        width: 16px; height: 16px;
+        source: root.symbol;
+        colorize: #ffffff;
+    }
+    keyboard := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") { root.activated(); return accept; }
+            return reject;
+        }
+    }
+    touch := TouchArea { clicked => { root.activated(); } }
+}
+
+export component CaptionControls inherits HorizontalLayout {
+    width: 127px;
+    height: 33px;
+    in property <bool> maximized;
+    callback minimize();
+    callback toggle-size();
+    callback quit();
+    spacing: 2px;
+    CaptionButton {
+        label: "最小化";
+        symbol: @image-url("art/minimize.svg");
+        activated => { root.minimize(); }
+    }
+    CaptionButton {
+        label: root.maximized ? "还原" : "最大化";
+        symbol: root.maximized ? @image-url("art/restore.svg") : @image-url("art/maximize.svg");
+        activated => { root.toggle-size(); }
+    }
+    CaptionButton {
+        label: "关闭";
+        destructive: true;
+        symbol: @image-url("art/close-window.svg");
+        activated => { root.quit(); }
+    }
+}

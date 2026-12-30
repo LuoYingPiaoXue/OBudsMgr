@@ -1,0 +1,234 @@
+import { Theme } from "theme.slint";
+import { EditorButton } from "widgets.slint";
+
+export enum FindPhase { idle, checking, blocked, starting, ringing, stopping, stopped, failed, unconfirmed, lost }
+
+enum Tone { info, warning, danger, done }
+struct Notice { tone: Tone, title: string, instruction: string, detail: string }
+
+component EarBadge inherits Rectangle {
+    in property <bool> right-ear;
+    in property <string> state;
+    in property <bool> worn;
+    border-radius: 11px;
+    background: worn ? Theme.warning-bg : Theme.raised;
+    border-width: 1px; border-color: worn ? (Theme.dark ? #926038 : #f4c393) : Theme.border;
+    Image {
+        x: 14px; width: 21px; height: 21px;
+        source: root.right-ear ? @image-url("art/right.svg") : @image-url("art/left.svg");
+        colorize: root.worn ? Theme.warning : Theme.accent;
+    }
+    Text {
+        x: 43px; text: root.right-ear ? "右耳" : "左耳";
+        color: Theme.body; font-size: 14px; font-weight: 550;
+    }
+    Text {
+        x: parent.width - self.width - 14px; text: root.state == "" ? "未知" : root.state;
+        color: root.worn ? Theme.warning : Theme.body; font-size: 14px; font-weight: 600;
+    }
+}
+
+export component FindDialog inherits Rectangle {
+    in property <FindPhase> phase;
+    in property <string> left-state;
+    in property <string> right-state;
+    in property <bool> left-worn;
+    in property <bool> right-worn;
+    in property <bool> available;
+    callback dismiss();
+    callback check();
+    callback play(bool, bool);
+    callback stop();
+
+    private property <bool> checking: phase == FindPhase.checking;
+    private property <bool> playing: phase == FindPhase.ringing;
+    private property <bool> stopping: phase == FindPhase.stopping;
+    private property <bool> uncertain: phase == FindPhase.unconfirmed;
+    private property <bool> lost: phase == FindPhase.lost;
+    private property <bool> active: playing || stopping || phase == FindPhase.starting;
+    private property <bool> ready: phase == FindPhase.idle && available;
+    private property <bool> worn: left-worn || right-worn;
+    private property <bool> finished: phase == FindPhase.stopped;
+    // One loudness warning for a clear pair, three separate confirmations
+    // when at least one sensor could be covered.
+    private property <int> step: 1;
+    private property <bool> final-check: !worn || step == 3;
+    private property <bool> armed;
+    private property <bool> confirmed-left;
+    private property <bool> confirmed-right;
+    private property <bool> same-position: left-worn == confirmed-left && right-worn == confirmed-right;
+    private property <bool> show-stop: active || uncertain;
+    private property <bool> show-progress: ready && worn;
+    private property <Notice> notice: build-notice();
+
+    pure function build-notice() -> Notice {
+        if (root.lost) {
+            return { tone: Tone.danger, title: "蓝牙连接已断开", instruction: "无法确认响铃是否停止",
+                detail: "耳机可能仍在响铃，请让两只耳机远离耳朵。\n请等声音完全停止后再佩戴。" };
+        }
+        if (root.uncertain) {
+            return { tone: Tone.danger, title: "尚未确认停响", instruction: "请勿佩戴耳机",
+                detail: "耳机尚未回应停止指令，请点击「重试停止」。\n请等声音完全停止后再佩戴。" };
+        }
+        if (root.stopping) {
+            return { tone: Tone.info, title: "正在停止响铃…", instruction: "请让耳机远离耳朵",
+                detail: "正在等待耳机回应。请等声音完全停止后再佩戴。" };
+        }
+        if (root.playing) {
+            return { tone: Tone.info, title: "双耳正在持续响铃",
+                instruction: "响铃期间请勿佩戴",
+                detail: "找到耳机后，点击「停止响铃」或按 Esc。\n请等声音完全停止后再佩戴。" };
+        }
+        if (root.phase == FindPhase.starting) {
+            return { tone: Tone.info, title: "正在准备响铃…", instruction: "请让耳机远离耳朵",
+                detail: "正在复核左右耳的佩戴状态。\n如果状态有变化，本次响铃会取消。" };
+        }
+        if (root.finished) {
+            return { tone: Tone.done, title: "查找已结束", instruction: "耳机已回应停止指令",
+                detail: "请确认两只耳机都已安静，再重新佩戴。" };
+        }
+        if (root.checking) {
+            return { tone: Tone.info, title: "正在检测佩戴状态…", instruction: "正在读取左右耳的位置",
+                detail: "检测期间不会响铃，开始前还需手动确认。" };
+        }
+        if (!root.ready) {
+            return { tone: Tone.warning, title: "暂时无法响铃",
+                instruction: root.phase == FindPhase.failed ? "未能读取佩戴状态" :
+                    root.available ? "耳机位置已变化" : "请检查左右耳的状态",
+                detail: "请确认两只耳机都已出盒并保持连接。\n准备好后，点击「重新检测」。" };
+        }
+        if (root.final-check) {
+            return { tone: Tone.danger, title: "高音量警告",
+                instruction: "两只耳机会同时响铃，直到手动停止",
+                detail: "请确认无人佩戴，且两只耳机都远离耳朵。\n找到后，点击「停止响铃」或按 Esc。" };
+        }
+        if (root.step == 1) {
+            return { tone: Tone.warning,
+                title: root.left-worn && root.right-worn ? "双耳均检测到入耳信号" :
+                    root.left-worn ? "左耳检测到入耳信号" : "右耳检测到入耳信号",
+                instruction: "请确认两只耳机都无人佩戴",
+                detail: "查找声很响。如有人佩戴，请先摘下耳机。\n传感器被物品遮挡时，也可能显示「已入耳」。" };
+        }
+        return { tone: Tone.warning, title: "请让耳机远离耳朵",
+            instruction: "即使只找一只耳机，另一只也会响",
+            detail: "查找声的音量很大。\n请再次确认两只耳机都远离你和他人的耳朵。" };
+    }
+
+    function reset-confirmations() {
+        root.step = 1;
+        root.armed = false;
+    }
+    changed ready => { root.reset-confirmations(); }
+    changed left-worn => { root.reset-confirmations(); }
+    changed right-worn => { root.reset-confirmations(); }
+    // Re-arm on each page. A double click or key repeat must never skip a warning.
+    Timer {
+        interval: 1200ms;
+        running: root.ready && !root.armed;
+        triggered => {
+            if (root.ready) {
+                root.confirmed-left = root.left-worn;
+                root.confirmed-right = root.right-worn;
+                root.armed = true;
+            }
+        }
+    }
+
+    width: 468px; height: 372px;
+    background: Theme.card; border-radius: 22px;
+    drop-shadow-color: #08052738; drop-shadow-offset-y: 10px; drop-shadow-blur: 26px;
+    TouchArea {}
+    banner := Rectangle {
+        private property <bool> warning: root.notice.tone == Tone.warning;
+        private property <bool> danger: root.notice.tone == Tone.danger;
+        private property <color> accent: danger ? #d72c2c : warning ? #d85a09 :
+            root.finished ? #118262 : Theme.primary;
+        private property <color> ink: danger ? Theme.danger : warning ? Theme.warning :
+            root.finished ? Theme.success : Theme.accent;
+        x: 0px; y: 0px; width: parent.width; height: 96px;
+        border-top-left-radius: 22px; border-top-right-radius: 22px;
+        background: danger ? Theme.danger-bg : warning ? Theme.warning-bg :
+            root.finished ? Theme.success-bg : Theme.tint;
+        Rectangle {
+            x: 24px; y: 24px; width: 48px; height: 48px;
+            background: parent.accent; border-radius: 24px;
+            Image {
+                width: 28px; height: 28px; colorize: white;
+                source: banner.warning || banner.danger ? @image-url("art/warning.svg") :
+                    root.finished ? @image-url("art/tick.svg") : root.playing ?
+                    @image-url("art/more-volume.svg") : @image-url("art/find.svg");
+            }
+        }
+        Text {
+            x: 87px; y: 19px; text: "查找耳机";
+            color: parent.ink; font-size: 13px; font-weight: 530;
+        }
+        Text {
+            x: 86px; y: 41px; text: root.notice.title;
+            color: parent.ink; font-size: 21px; font-weight: 700;
+        }
+        if root.show-progress: Rectangle {
+            x: parent.width - self.width - 24px; y: 28px; width: 84px; height: 40px;
+            Text {
+                width: parent.width; horizontal-alignment: right; y: 0px;
+                text: "安全确认  \{root.step}/3";
+                color: banner.ink; font-size: 13px; font-weight: 600;
+            }
+            for position in [1, 2, 3]: Rectangle {
+                x: (position - 1) * 30px; y: 28px;
+                width: 24px; height: 5px; border-radius: 2.5px;
+                background: Theme.dark ? banner.ink : banner.accent; opacity: position <= root.step ? 1 : 0.2;
+            }
+        }
+    }
+    Text {
+        x: 24px; y: 117px; text: root.notice.instruction;
+        color: Theme.text; font-size: 17px; font-weight: 650;
+    }
+    Text {
+        x: 24px; y: 152px; width: parent.width - 48px;
+        text: root.notice.detail; wrap: word-wrap;
+        color: Theme.body; font-size: 15px;
+    }
+    HorizontalLayout {
+        x: 24px; y: 222px; width: parent.width - 48px; height: 56px; spacing: 12px;
+        EarBadge { state: root.left-state; worn: root.left-worn; }
+        EarBadge { state: root.right-state; worn: root.right-worn; right-ear: true; }
+    }
+    HorizontalLayout {
+        x: 24px; y: parent.height - 68px; width: parent.width - 48px; height: 44px; spacing: 12px;
+        if !root.active && !root.uncertain: EditorButton {
+            width: root.lost ? parent.width : (parent.width - parent.spacing) / 2;
+            label: root.finished || root.lost ? "关闭" : "取消";
+            press => { root.dismiss(); }
+        }
+        if root.show-stop: EditorButton {
+            alert: true; enabled: !root.stopping;
+            label: root.stopping ? "正在停止…" : root.uncertain ? "重试停止" : "停止响铃";
+            press => { root.stop(); }
+        }
+        if !root.lost && !root.show-stop: EditorButton {
+            width: (parent.width - parent.spacing) / 2;
+            primary: true; alert: root.ready && root.final-check;
+            label: root.checking ? "正在检测…" :
+                root.finished ? "再次查找" :
+                !root.ready ? "重新检测" :
+                !root.final-check ? (root.step == 1 ? "确认无人佩戴" : "确认已远离") :
+                "开始持续响铃";
+            enabled: !root.checking && (!root.ready || (root.armed && root.same-position));
+            press => {
+                if (root.finished || !root.ready) {
+                    root.check();
+                } else if (root.armed && root.same-position) {
+                    root.armed = false;
+                    if (root.final-check) {
+                        root.step = 1;
+                        root.play(root.confirmed-left, root.confirmed-right);
+                    } else {
+                        root.step += 1;
+                    }
+                }
+            }
+        }
+    }
+}

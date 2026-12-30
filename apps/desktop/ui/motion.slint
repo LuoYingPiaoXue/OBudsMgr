@@ -1,0 +1,18 @@
+// Shared by native model motion, direct time bindings and Slint transitions.
+export global Motion {
+    in-out property <bool> animations: true;
+    in-out property <bool> system-animations: true;
+    out property <bool> enabled: animations && system-animations;
+}
+
+// A fresh instance is created with each page, including switches between
+// pages with the same height. Layout and command availability stay independent.
+export component PageEntry inherits Rectangle {
+    in property <length> top;
+    private property <float> phase: 0;
+    init => { root.phase = 1; }
+    animate phase { duration: Motion.enabled ? 175ms : 0ms; easing: ease-out; }
+    opacity: 0.58 + 0.42 * phase;
+    y: top + (1 - phase) * 7px;
+    @children
+}

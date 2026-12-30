@@ -1,0 +1,189 @@
+import { Motion } from "motion.slint";
+import { Theme } from "theme.slint";
+
+export struct Reading {
+    level: int,
+    charging: bool,
+    in-ear: bool,
+    status: string,
+}
+
+export component Action inherits Rectangle {
+    in property <string> label;
+    in property <image> glyph;
+    in property <bool> enabled: true;
+    in property <bool> solid;
+    in property <bool> on-dark;
+    in property <bool> accented;
+    in property <bool> outlined;
+    callback activated;
+    height: 36px;
+    width: text.width + 56px;
+    border-radius: 10px;
+    background: solid ? (touch.pressed ? #ddd8ff : touch.has-hover ? #f1efff : #fff) :
+                on-dark ? (touch.has-hover ? #ffffff29 : accented ? #ffffff1b : transparent) :
+                accented ? (touch.has-hover ? Theme.tint-hover : Theme.tint) :
+                touch.has-hover ? Theme.hover : outlined ? Theme.card : transparent;
+    border-width: key.has-focus ? 2px : outlined ? 1px : 0px;
+    border-color: key.has-focus ? Theme.focus : on-dark ? #ffffff47 : Theme.border;
+    opacity: enabled ? 1 : 0.48;
+    animate background { duration: Motion.enabled ? 120ms : 0ms; easing: ease-out; }
+    // Move the icon and label together without moving the hit area.
+    private property <length> press-offset: Motion.enabled && touch.pressed ? 1px : 0px;
+    animate press-offset { duration: Motion.enabled ? 70ms : 0ms; easing: ease-out; }
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-action-default => { if (root.enabled) { root.activated(); } }
+    private property <color> ink: solid ? #39336b : on-dark ? white : accented ? Theme.accent : Theme.body;
+    Image {
+        x: (root.width - text.width - 24px) / 2;
+        y: (parent.height - self.height) / 2 + root.press-offset;
+        width: 17px; height: 17px;
+        source: root.glyph;
+        colorize: root.ink;
+    }
+    text := Text {
+        x: (root.width - self.width + 24px) / 2;
+        y: root.press-offset;
+        width: self.preferred-width;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.label;
+        font-size: root.solid ? 14px : 13px;
+        font-weight: 550;
+        color: root.ink;
+    }
+    key := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (!self.enabled) { return reject; }
+            if (event.text == Key.Return || event.text == " ") { root.activated(); return accept; }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.activated(); }
+    }
+}
+
+export component Meter inherits Rectangle {
+    private property <bool> dense: root.height < 130px;
+    in property <string> caption;
+    in property <image> glyph;
+    in property <Reading> reading;
+    in property <bool> online;
+    private property <int> level: reading.level;
+    private property <bool> powered: reading.charging || level == 100;
+    private property <color> fill-color: powered ? Theme.meter-good : level >= 0 && level <= 15 ? Theme.meter-low : Theme.meter;
+    border-radius: 18px;
+    background: Theme.card;
+    border-width: 1px; border-color: Theme.border;
+    accessible-role: text;
+    accessible-label: caption + (level < 0 ? "暂无电量" : "\{level} %") + " " + reading.status;
+    Image {
+        x: 17px; y: root.dense ? 13px : 20px;
+        width: 21px; height: 21px;
+        source: root.glyph;
+        colorize: Theme.muted;
+    }
+    Text {
+        x: 44px; y: root.dense ? 11px : 18px;
+        height: 24px;
+        vertical-alignment: center;
+        text: root.caption;
+        font-size: 14px; font-weight: 550; color: Theme.body;
+    }
+    if online && reading.status != "": Rectangle {
+        private property <bool> icon: root.reading.charging || root.reading.in-ear;
+        private property <color> ink: root.reading.in-ear ? Theme.accent : root.powered ? Theme.success : Theme.body;
+        x: parent.width - self.width - 16px; y: root.dense ? 11px : 18px;
+        width: badge.preferred-width + (self.icon ? 36px : 22px); height: 24px;
+        border-radius: 12px;
+        background: root.reading.in-ear ? Theme.tint : root.powered ? Theme.success-bg : Theme.raised;
+        animate background { duration: Motion.enabled ? 160ms : 0ms; easing: ease-out; }
+        animate ink { duration: Motion.enabled ? 160ms : 0ms; easing: ease-out; }
+        if icon: Image {
+            source: root.reading.in-ear ? @image-url("art/ear.svg") : @image-url("art/bolt.svg");
+            width: 14px; height: 14px; x: 8px; y: 5px; colorize: parent.ink;
+        }
+        badge := Text {
+            x: parent.icon ? 25px : 11px; text: root.reading.status;
+            font-size: 12px; color: parent.ink;
+            height: 24px; vertical-alignment: center;
+        }
+    }
+    value := Text {
+        x: 18px; y: (parent.height - self.height) / 2 + 6px;
+        text: root.level < 0 ? "—" : "\{root.level}";
+        color: root.level < 0 ? Theme.disabled : Theme.text;
+        width: self.preferred-width;
+        font-weight: 650;
+        font-size: root.dense ? 28px : 34px;
+    }
+    if level >= 0: Text {
+        x: value.x + value.width + 4px; y: value.y + (root.dense ? 11px : 14px);
+        text: "%"; font-size: root.dense ? 16px : 19px; font-weight: 500; color: Theme.muted;
+    }
+    if level < 0: Text {
+        x: value.x + value.width + 10px; y: value.y + (root.dense ? 11px : 16px);
+        text: root.online ? "未上报" : "待连接"; font-size: 13px; color: Theme.subtle;
+    }
+    track := Rectangle {
+        x: 18px; y: parent.height - (root.dense ? 18px : 26px);
+        width: parent.width - 36px; height: root.dense ? 6px : 7px;
+        background: Theme.track; border-radius: 3.5px;
+        Rectangle {
+            // Track resize synchronously and keep the numeric reading exact.
+            private property <float> progress: clamp(root.level, 0, 100) / 100;
+            x: 0; y: 0; height: parent.height; width: parent.width * progress;
+            visible: root.level > 0;
+            background: root.fill-color; border-radius: 3.5px;
+            animate background { duration: Motion.enabled ? 160ms : 0ms; easing: ease-out; }
+            animate progress { duration: Motion.enabled ? 260ms : 0ms; easing: ease-in-out; }
+            // One glint on the charging edge, never on a periodic refresh.
+            private property <float> sweep: root.reading.charging ? 1 : 0;
+            animate sweep { duration: Motion.enabled && root.reading.charging ? 550ms : 0ms; easing: ease-in-out; }
+            if sweep > 0 && sweep < 1 && root.reading.charging && root.level < 100: Rectangle {
+                x: (parent.width - self.width) * parent.sweep;
+                width: min(44px, parent.width * 0.36); height: parent.height;
+                background: @linear-gradient(90deg, #ffffff00 0%, #ffffff99 50%, #ffffff00 100%);
+            }
+        }
+    }
+}
+
+export component EditorButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary;
+    in property <bool> alert;
+    in property <bool> enabled: true;
+    callback press();
+    border-radius: 10px;
+    background: alert ? (touch.has-hover ? #ad2526 : #cf302d) :
+        primary ? (touch.has-hover ? Theme.primary-hover : Theme.primary) : touch.has-hover ? Theme.hover : Theme.raised;
+    opacity: enabled ? 1 : 0.45;
+    animate background { duration: Motion.enabled && !root.alert ? 100ms : 0ms; easing: ease-out; }
+    border-width: keys.has-focus ? 2px : 0px; border-color: Theme.accent;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-action-default => { if (root.enabled) { root.press(); } }
+    Text { text: root.label; font-size: root.alert ? 15px : 14px; font-weight: 600; color: root.primary || root.alert ? white : Theme.body; }
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (self.enabled && (event.text == Key.Return || event.text == " ")) {
+                if (!event.repeat) { root.press(); }
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled; mouse-cursor: pointer;
+        clicked => { if (root.enabled) { root.press(); } }
+    }
+}

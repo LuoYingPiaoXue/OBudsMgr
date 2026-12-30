@@ -1,0 +1,390 @@
+import { Theme } from "theme.slint";
+import { Action, EditorButton } from "widgets.slint";
+import { Motion } from "motion.slint";
+
+export enum MoreKey { none, dual, smart-pause, game, spatial, volume }
+export struct PeerEntry { name: string, local: bool }
+export struct MoreData {
+    dual: int, pause: int, game: int, spatial: int, spatial-allowed: bool,
+    golden: int, volume: int, firmware: string, peers-known: bool, peers: [PeerEntry],
+}
+
+component Card inherits Rectangle {
+    border-radius: 17px; background: Theme.card;
+    border-width: 1px; border-color: Theme.border;
+}
+
+component SettingRow inherits Rectangle {
+    in property <image> glyph;
+    in property <string> label;
+    in property <string> note;
+    in property <string> detail;
+    in property <bool> enabled;
+    in property <bool> last;
+    in property <int> value: -1;
+    callback activate();
+    private property <bool> live: enabled && value >= 0;
+    private property <bool> has-note: note != "";
+    border-radius: 10px;
+    border-width: focus.has-focus ? 1px : 0px; border-color: Theme.focus;
+    background: live && hit.pressed ? Theme.pressed : live && hit.has-hover ? Theme.hover : transparent;
+    animate background { duration: Motion.enabled ? 110ms : 0ms; easing: ease-out; }
+    accessible-role: button;
+    accessible-enabled: live;
+    accessible-label: label + "，" + (detail != "" ? detail : value < 0 ? "未上报" : value == 1 ? "已开启" : "已关闭");
+    accessible-action-default => { if (root.live) { root.activate(); } }
+    Image {
+        x: 10px; width: 20px; height: 20px; source: root.glyph; colorize: Theme.accent;
+    }
+    Text {
+        x: 42px; y: (root.height - self.height) / 2 - (root.has-note ? 10px : 0px);
+        text: root.label; color: Theme.text; font-size: 14px; font-weight: 580;
+    }
+    if root.has-note: Text {
+        x: 42px; y: (root.height - self.height) / 2 + 11px;
+        text: root.note; color: Theme.subtle; font-size: 12px;
+        width: root.width - 105px; overflow: elide;
+    }
+    if root.detail != "" || root.value < 0: Text {
+        x: parent.width - self.width - 12px;
+        text: root.detail != "" ? root.detail : "未上报";
+        font-size: 13px; font-weight: 500; color: Theme.muted;
+    }
+    if root.detail == "" && root.value >= 0: Rectangle {
+        x: parent.width - 52px; width: 40px; height: 23px;
+        background: root.value == 1 ? Theme.primary : (Theme.dark ? #555871 : #d6d7e5);
+        opacity: root.live ? 1 : 0.62; border-radius: 12px;
+        animate background { duration: Motion.enabled ? 125ms : 0ms; }
+        Rectangle {
+            x: root.value == 1 ? 20px : 3px; width: 17px; height: 17px;
+            border-radius: 9px; background: white;
+            animate x { duration: Motion.enabled ? 125ms : 0ms; easing: ease-in-out; }
+        }
+    }
+    if !root.last: Rectangle {
+        x: 42px; y: parent.height - 0.5px; width: parent.width - 54px; height: 1px;
+        background: Theme.divider;
+    }
+    focus := FocusScope {
+        enabled: root.live;
+        key-pressed(event) => {
+            if (self.enabled && (event.text == Key.Return || event.text == " ")) {
+                if (!event.repeat) { root.activate(); }
+                return accept;
+            }
+            return reject;
+        }
+    }
+    hit := TouchArea {
+        enabled: root.live; mouse-cursor: pointer;
+        clicked => { if (self.enabled) { root.activate(); } }
+    }
+}
+
+// Keep the live reading separate from the preview. Pointer movement and
+// keyboard repeats are local; one release can request at most one write.
+component PromptVolume inherits Rectangle {
+    in property <int> level;
+    in property <bool> enabled;
+    callback commit(int);
+    private property <bool> known: level >= 1 && level <= 10;
+    private property <bool> live: enabled && known;
+    private property <bool> dragging;
+    private property <int> preview: 0;
+    private property <int> shown: preview > 0 ? preview : level;
+    private property <length> pad: 10px;
+    private property <length> span: max(1px, touch.width - 2 * pad);
+    forward-focus: keys;
+    accessible-role: slider;
+    accessible-enabled: live;
+    accessible-label: "耳机提示音";
+    accessible-value: known ? "\{shown}" : "未上报";
+    accessible-value-minimum: 1;
+    accessible-value-maximum: 10;
+    accessible-value-step: 1;
+    accessible-action-increment => { root.submit(min(10, root.level + 1)); }
+    accessible-action-decrement => { root.submit(max(1, root.level - 1)); }
+    accessible-action-set-value(v) => {
+        if (v.is-float()) { root.submit(Math.round(clamp(v.to-float(), 1, 10))); }
+    }
+    pure function snap(pos: length) -> int {
+        return 1 + Math.round(9 * clamp((pos - root.pad) / root.span, 0, 1));
+    }
+    function cancel() {
+        root.dragging = false;
+        root.preview = 0;
+    }
+    function submit(value: int) {
+        root.cancel();
+        if (root.live && value >= 1 && value <= 10 && value != root.level) {
+            root.commit(value);
+        }
+    }
+    changed live => { if (!root.live) { root.cancel(); } }
+    changed level => { root.cancel(); }
+
+    Image {
+        x: 10px; y: parent.height / 2 - 21px;
+        width: 20px; height: 20px;
+        source: @image-url("art/more-volume.svg"); colorize: Theme.accent;
+    }
+    Text {
+        x: 42px; y: (parent.height - self.height) / 2 - 11px;
+        text: "耳机提示音"; font-size: 14px; font-weight: 580; color: Theme.text;
+    }
+    Text {
+        x: root.width - self.width - 12px; y: (parent.height - self.height) / 2 - 11px;
+        text: root.known ? "\{root.shown} / 10" : "未上报";
+        font-size: 13px; font-weight: 600; color: root.known ? Theme.accent : Theme.muted;
+    }
+    Rectangle {
+        x: touch.x; y: touch.y; width: touch.width; height: touch.height;
+        border-radius: 8px; border-width: keys.has-focus && !touch.has-hover ? 1px : 0px;
+        border-color: Theme.focus;
+        opacity: root.live ? 1 : 0.58;
+        Rectangle {
+            x: root.pad; width: root.span; height: 4px;
+            background: Theme.track; border-radius: 2px;
+            if root.known: Rectangle {
+                x: 0px; width: root.span * (root.shown - 1) / 9; height: parent.height;
+                border-radius: 2px; background: Theme.meter;
+            }
+        }
+        for i in 10: Rectangle {
+            x: root.pad + root.span * i / 9 - self.width / 2;
+            width: 7px; height: 7px; border-radius: 4px;
+            background: i < root.shown ? Theme.meter : (Theme.dark ? #646882 : #cdcede);
+        }
+        if root.known: Rectangle {
+            x: root.pad + root.span * (root.shown - 1) / 9 - self.width / 2;
+            width: root.dragging ? 18px : 16px; height: self.width; border-radius: 9px;
+            animate width { duration: Motion.enabled ? 85ms : 0ms; easing: ease-out; }
+            background: white; border-width: 4px; border-color: Theme.meter;
+            drop-shadow-blur: 4px; drop-shadow-offset-y: 1px; drop-shadow-color: #42368838;
+        }
+    }
+    keys := FocusScope {
+        enabled: root.live;
+        changed has-focus => { if (!self.has-focus) { root.cancel(); } }
+        key-pressed(event) => {
+            if (!self.enabled) { return reject; }
+            if (event.text == Key.Escape && root.preview > 0) {
+                root.cancel();
+                return accept;
+            }
+            if (root.dragging) { return reject; }
+            if (event.text == Key.RightArrow || event.text == Key.UpArrow) {
+                root.preview = min(10, root.shown + 1);
+            } else if (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
+                root.preview = max(1, root.shown - 1);
+            } else if (event.text == Key.Home || event.text == Key.End) {
+                root.preview = event.text == Key.Home ? 1 : 10;
+            } else { return reject; }
+            return accept;
+        }
+        key-released(event) => {
+            if (!root.dragging && root.preview > 0 &&
+                (event.text == Key.LeftArrow || event.text == Key.RightArrow ||
+                 event.text == Key.UpArrow || event.text == Key.DownArrow ||
+                 event.text == Key.Home || event.text == Key.End)) {
+                root.submit(root.preview);
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        x: 32px; width: root.width - 34px; height: 28px;
+        y: (root.height - self.height) / 2 + 12px;
+        enabled: root.live; mouse-cursor: pointer;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.cancel) {
+                root.cancel();
+            } else if (event.button == PointerEventButton.left && self.enabled) {
+                if (event.kind == PointerEventKind.down) {
+                    keys.focus();
+                    root.dragging = true;
+                    root.preview = root.snap(self.mouse-x);
+                } else if (event.kind == PointerEventKind.up && root.dragging) {
+                    root.submit(root.snap(self.mouse-x));
+                }
+            }
+        }
+        moved => {
+            if (root.dragging && self.pressed) { root.preview = root.snap(self.mouse-x); }
+        }
+    }
+}
+
+export component MorePanel inherits Rectangle {
+    in property <MoreData> data;
+    in property <bool> enabled;
+    in property <bool> busy;
+    in property <bool> warning;
+    in property <string> hint;
+    in property <string> status;
+    callback refresh();
+    callback change(MoreKey, int);
+    callback edit(MoreKey);
+    callback locate();
+    private property <bool> live: root.enabled && !root.busy;
+    private property <length> area: min(382px, root.height - 100px);
+    Text {
+        x: 1px; y: 15px; height: 32px; vertical-alignment: center;
+        text: "更多设置"; font-size: 18px; font-weight: 650; color: Theme.text;
+    }
+    if root.busy: Rectangle {
+        x: 89px; y: 19px; width: 66px; height: 24px; background: Theme.tint; border-radius: 12px;
+        Text {
+            text: root.status == "" ? "保存中" : "读取中";
+            font-size: 12px; font-weight: 550; color: Theme.accent;
+        }
+    }
+    Action {
+        x: parent.width - self.width - 111px; y: 13px;
+        enabled: root.live && root.status == ""; label: "查找耳机";
+        accented: true; glyph: @image-url("art/find.svg");
+        activated => { root.locate(); }
+    }
+    Action {
+        x: parent.width - self.width + 6px; y: 13px;
+        enabled: root.live; label: "刷新设置"; glyph: @image-url("art/refresh.svg");
+        activated => { root.refresh(); }
+    }
+    if root.status != "": Card {
+        x: 0; y: 58px; width: root.width; height: root.area;
+        Image {
+            y: parent.height / 2 - 39px; width: 32px; height: 32px;
+            source: @image-url("art/more-dual.svg"); colorize: Theme.accent;
+        }
+        Text { y: parent.height / 2 + 9px; text: root.status; color: Theme.body; font-size: 15px; }
+    }
+    if root.status == "": HorizontalLayout {
+        x: 0; y: 58px; width: root.width; height: root.area; spacing: 14px;
+        VerticalLayout {
+            spacing: 12px;
+            Card {
+                dual := SettingRow {
+                    x: 9px; y: 4px; width: parent.width - 18px; height: parent.height * 0.34;
+                    label: "设备双连"; glyph: @image-url("art/more-dual.svg");
+                    value: root.data.dual; enabled: root.live;
+                    note: "可同时连接两台设备";
+                    activate => {
+                        if (root.data.dual == 1) { root.edit(MoreKey.dual); }
+                        else { root.change(MoreKey.dual, 1); }
+                    }
+                }
+                Text {
+                    x: 20px; y: dual.y + dual.height; height: (parent.height - dual.height) * 0.28;
+                    vertical-alignment: center; text: "已连接设备";
+                    color: Theme.subtle; font-size: 12px;
+                }
+                if root.data.peers.length == 0: Text {
+                    y: parent.height * 0.66;
+                    text: root.data.peers-known ? "暂无连接记录" : "耳机未上报设备列表";
+                    color: Theme.subtle; font-size: 13px;
+                }
+                for item[i] in root.data.peers: Rectangle {
+                    x: 18px; width: parent.width - 36px;
+                    height: parent.height * 0.213;
+                    y: parent.height * 0.53 + i * self.height;
+                    accessible-role: text;
+                    accessible-label: item.name + (item.local ? "，本机" : "，已连接");
+                    Rectangle {
+                        x: 0; width: 31px; height: 31px; border-radius: 9px;
+                        background: Theme.tint;
+                        Image {
+                            width: 17px; height: 17px;
+                            source: item.local ? @image-url("art/more-pc.svg") : @image-url("art/device.svg");
+                            colorize: Theme.accent;
+                        }
+                    }
+                    Text {
+                        x: 42px; width: parent.width - 111px; text: item.name;
+                        overflow: elide; font-size: 14px; font-weight: 560; color: Theme.body;
+                    }
+                    Rectangle {
+                        x: parent.width - self.width; height: 23px; width: item.local ? 48px : 58px;
+                        border-radius: 12px; background: item.local ? Theme.tint : Theme.success-bg;
+                        Text {
+                            text: item.local ? "本机" : "已连接"; font-size: 12px;
+                            font-weight: 550; color: item.local ? Theme.accent : Theme.success;
+                        }
+                    }
+                }
+            }
+            Card {
+                height: root.area * 0.225;
+                SettingRow {
+                    x: 9px; y: 1px; width: parent.width - 18px; height: parent.height - 2px;
+                    label: "固件版本"; last: true; glyph: @image-url("art/more-firmware.svg");
+                    detail: root.data.firmware;
+                }
+            }
+        }
+        Card {
+            VerticalLayout {
+                padding-left: 9px; padding-right: 9px; padding-top: 4px; padding-bottom: 4px;
+                SettingRow {
+                    label: "智能播放暂停"; glyph: @image-url("art/more-pause.svg");
+                    note: "摘下暂停，重新佩戴后继续播放";
+                    enabled: root.live; value: root.data.pause;
+                    activate => { root.change(MoreKey.smart-pause, 1 - root.data.pause); }
+                }
+                SettingRow {
+                    label: "游戏模式"; glyph: @image-url("art/more-game.svg");
+                    note: "降低游戏时的声音延迟";
+                    enabled: root.live; value: root.data.game;
+                    activate => { root.change(MoreKey.game, 1 - root.data.game); }
+                }
+                SettingRow {
+                    label: "OPPO 空间音效"; glyph: @image-url("art/more-spatial.svg");
+                    note: root.data.spatial-allowed ? "为声音增加空间感" : "请先确认高清音频已关闭";
+                    enabled: root.live && root.data.spatial-allowed; value: root.data.spatial;
+                    activate => { root.change(MoreKey.spatial, 1 - root.data.spatial); }
+                }
+                SettingRow {
+                    label: "黄金听感"; glyph: @image-url("art/ear.svg");
+                    note: "在欢律中管理听感档案";
+                    detail: root.data.golden == 1 ? "已开启" : root.data.golden == 0 ? "已关闭" : "未上报";
+                }
+                PromptVolume {
+                    height: clamp(root.area * 0.22, 60px, 74px);
+                    enabled: root.live; level: root.data.volume;
+                    commit(value) => { root.change(MoreKey.volume, value); }
+                }
+            }
+        }
+    }
+    if root.hint != "": Image {
+        x: 0; y: root.area + 71px; width: 16px; height: 16px;
+        source: @image-url("art/info.svg"); colorize: root.warning ? Theme.danger : Theme.subtle;
+    }
+    Text {
+        x: 23px; y: root.area + 66px; height: 26px; width: parent.width - 23px;
+        vertical-alignment: center; text: root.hint; color: root.warning ? Theme.danger : Theme.muted;
+        font-size: 12px; overflow: elide;
+    }
+}
+
+export component DualDialog inherits Rectangle {
+    callback cancel();
+    callback confirm();
+    width: 422px; height: 202px;
+    background: Theme.card; border-radius: 20px;
+    TouchArea {}
+    Text {
+        x: 24px; y: 22px; text: "关闭设备双连？";
+        font-size: 19px; font-weight: 650; color: Theme.text;
+    }
+    Text {
+        x: 24px; y: 61px; width: parent.width - 48px; wrap: word-wrap;
+        color: Theme.muted; font-size: 14px;
+        text: "耳机将只保留一台设备的连接。这台电脑或另一台设备可能会断开，之后可能需要手动重新连接。";
+    }
+    HorizontalLayout {
+        x: 22px; y: parent.height - 60px; width: parent.width - 44px; height: 38px; spacing: 12px;
+        EditorButton { label: "取消"; press => { root.cancel(); } }
+        EditorButton { primary: true; label: "关闭双连"; press => { root.confirm(); } }
+    }
+}

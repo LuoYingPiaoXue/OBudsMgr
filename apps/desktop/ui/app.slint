@@ -1,0 +1,708 @@
+import { Theme, ThemeMode } from "theme.slint";
+import { SettingsPanel, TrayStyle } from "settings.slint";
+export { TrayStyle }
+export { TrayPanel } from "tray-panel.slint";
+export { ThemeMode }
+import { CaptionControls } from "titlebar.slint";
+import { Motion, PageEntry } from "motion.slint";
+import { Action, Meter, Reading } from "widgets.slint";
+import { ScrollView, AboutSlint, Palette } from "std-widgets.slint";
+import { Page, Sidebar } from "sidebar.slint";
+import { GesturePanel, GestureRow, GestureEdit, GestureOption, GestureEditor } from "gestures.slint";
+import { NoisePanel } from "noise-panel.slint";
+import { QuickControls } from "quick-controls.slint";
+import { ProductArt, InteractiveModel, ModelSwitch, ArtStyle } from "product-art.slint";
+export { ArtStyle }
+import { SoundPanel, Preset } from "sound-panel.slint";
+import { MorePanel, DualDialog, MoreKey, MoreData, PeerEntry } from "more.slint";
+import { FindDialog, FindPhase } from "find.slint";
+export { FindPhase }
+export { MoreKey, MoreData, PeerEntry }
+export { Reading, Page, Preset, GestureRow, GestureEdit, GestureOption }
+
+export struct DeviceEntry { name: string, address: string, online: bool }
+
+export component Tray inherits SystemTrayIcon {
+    in property <string> summary;
+    in property <bool> can-refresh;
+    in property <image> status-icon;
+    callback activate-icon();
+    callback open-panel();
+    callback open-window();
+    callback open-settings();
+    callback show-about();
+    callback refresh();
+    callback quit();
+    icon: root.status-icon.width > 0 ? root.status-icon : @image-url("art/icon.svg");
+    tooltip: root.summary;
+    clicked => { root.activate-icon(); }
+    Menu {
+        MenuItem { title: root.summary; enabled: false; }
+        MenuSeparator {}
+        MenuItem { title: "快捷面板"; activated => { root.open-panel(); } }
+        MenuItem { title: "打开 OBudsMgr"; activated => { root.open-window(); } }
+        MenuItem { title: "刷新电量"; enabled: root.can-refresh; activated => { root.refresh(); } }
+        MenuSeparator {}
+        MenuItem { title: "设置"; activated => { root.open-settings(); } }
+        MenuItem { title: "关于 OBudsMgr"; activated => { root.show-about(); } }
+        MenuItem { title: "退出"; activated => { root.quit(); } }
+    }
+}
+
+component DialogOverlay inherits FocusScope {
+    in property <color> scrim: Theme.scrim;
+    in property <bool> immediate;
+    private property <float> reveal: 0;
+    callback dismiss();
+    focus-on-tab-navigation: false;
+    init => { self.focus(); self.reveal = 1; }
+    animate reveal { duration: Motion.enabled && !root.immediate ? 155ms : 0ms; easing: ease-out; }
+    key-pressed(event) => {
+        if (event.text == Key.Escape) { root.dismiss(); return accept; }
+        return reject;
+    }
+    Rectangle {
+        background: root.scrim;
+        opacity: root.immediate ? 1 : 0.35 + 0.65 * root.reveal;
+        TouchArea { clicked => { root.dismiss(); } }
+    }
+    Rectangle {
+        y: root.immediate ? 0px : (1 - root.reveal) * 9px;
+        width: parent.width; height: parent.height;
+        opacity: root.immediate ? 1 : 0.72 + 0.28 * root.reveal;
+        @children
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "OBudsMgr";
+    icon: @image-url("art/icon.svg");
+    no-frame: true;
+    resize-border-width: self.maximized ? 0px : 6px;
+    background: Theme.canvas;
+    min-width: 766px; min-height: 554px;
+    preferred-width: 1064px; preferred-height: 606px;
+    default-font-size: 14px;
+
+    in property <bool> scanning;
+    in property <bool> connecting;
+    in property <bool> connected;
+    in property <bool> refreshing;
+    in property <bool> failed;
+    in property <bool> can-settings;
+    in property <string> headline;
+    in property <string> art-model;
+    in property <int> art-product: -1;
+    in property <int> art-color: -1;
+    in property <bool> docked;
+    in property <image> product-image;
+    in property <image> right-image;
+    in property <ArtStyle> art-style;
+    callback load-photo();
+    in property <image> model-image;
+    in property <bool> model-ready;
+    in-out property <bool> show-model: true;
+    changed model-ready => { if (!root.model-ready) { root.show-model = true; } }
+    in-out property <ThemeMode> theme-mode <=> Theme.mode;
+    out property <bool> dark-mode: Theme.dark;
+    in-out property <bool> animations <=> Motion.animations;
+    in-out property <bool> system-animations <=> Motion.system-animations;
+    out property <bool> motion-enabled: Motion.enabled;
+    in property <bool> save-error;
+    in-out property <TrayStyle> tray-style: TrayStyle.number;
+    in-out property <bool> close-to-tray: true;
+    in property <bool> tray-available;
+    in property <bool> hidden-to-tray;
+    callback open-panel();
+    in property <bool> autostart;
+    in property <bool> autostart-available;
+    in property <string> autostart-error;
+    in-out property <bool> start-hidden;
+    in-out property <bool> auto-connect;
+    in property <string> last-device;
+    callback set-autostart(bool);
+    callback refresh-startup();
+    callback save-preferences();
+    private property <bool> configuring: root.page == Page.settings;
+    private property <bool> allow-rotation: Motion.enabled && !root.hidden-to-tray && !root.configuring && !root.overlay && !root.minimized && root.show-model;
+    changed allow-rotation => { root.motion-changed(root.allow-rotation); }
+    private property <float> model-mix: root.model-ready && root.show-model ? 1 : 0;
+    animate model-mix { duration: Motion.enabled && root.model-ready ? 190ms : 0ms; easing: ease-in-out; }
+    callback motion-changed(bool);
+    callback begin-rotation();
+    callback end-rotation();
+    callback rotate-model(float, float);
+    callback reset-model();
+    in property <string> subtitle;
+    in property <string> footer;
+    in property <string> status;
+    in property <string> timestamp;
+    in property <Reading> left;
+    in property <Reading> right;
+    in property <Reading> case-level;
+    in property <[DeviceEntry]> devices;
+    in-out property <bool> show-all;
+    in-out property <bool> picker;
+    private property <bool> busy: scanning || connecting;
+    in property <bool> has-device;
+    in-out property <bool> about;
+    in property <string> version;
+    private property <bool> overlay: picker || about || editing-gesture || editing-more != MoreKey.none || find-open;
+    in-out property <Page> page: Page.overview;
+    in property <int> anc-mode;
+    in property <int> anc-strength;
+    in property <bool> anc-busy;
+    in property <bool> anc-warning;
+    in property <string> anc-summary;
+    in property <string> anc-hint;
+    callback read-anc();
+    callback ensure-audio();
+    callback set-anc(int);
+    in property <string> eq-name;
+    in property <string> eq-hint;
+    in property <bool> eq-warning;
+    in property <bool> eq-busy;
+    in property <bool> eq-ready;
+    in property <[Preset]> eq-options;
+    in property <int> eq-slot: -1;
+    callback read-eq();
+    callback set-eq(int);
+    in property <[GestureRow]> gesture-normal;
+    in property <[GestureRow]> gesture-calls;
+    in property <bool> gesture-busy;
+    in property <bool> gesture-warning;
+    in property <string> gesture-status;
+    in property <string> gesture-hint;
+    callback read-gestures();
+    in-out property <bool> editing-gesture;
+    private property <GestureEdit> gesture-edit;
+    callback set-gesture(GestureEdit, int);
+    in property <MoreData> more-data;
+    in property <bool> more-busy;
+    in property <bool> more-warning;
+    in property <string> more-status;
+    in property <string> more-hint;
+    in-out property <MoreKey> editing-more;
+    callback read-more();
+    callback set-more(MoreKey,int);
+    in-out property <bool> find-open;
+    in-out property <FindPhase> find-phase;
+    in property <bool> find-available;
+    callback check-find();
+    callback start-find(bool, bool);
+    callback stop-find();
+    public function dismiss-find() {
+        if (!root.find-open) { return; }
+        if (root.find-phase == FindPhase.ringing || root.find-phase == FindPhase.starting ||
+            root.find-phase == FindPhase.unconfirmed) {
+            root.stop-find();
+        } else if (root.find-phase != FindPhase.stopping) {
+            if (root.find-phase == FindPhase.checking) { root.stop-find(); }
+            root.find-open = false;
+        }
+    }
+    function load-more() {
+        if (root.page == Page.more && root.connected && !root.more-busy) {
+            root.read-more();
+        }
+    }
+    changed connected => {
+        root.editing-more = MoreKey.none;
+        root.load-more();
+        if (!root.connected) {
+            root.editing-gesture = false;
+        } else if (root.page == Page.gestures && !root.gesture-busy) {
+            root.read-gestures();
+        }
+    }
+    changed page => {
+        if (root.configuring) { root.refresh-startup(); }
+        root.dismiss-find();
+        root.editing-more = MoreKey.none;
+        root.load-more();
+        root.editing-gesture = false;
+        if (root.connected && !root.configuring) { root.ensure-audio(); }
+        if (root.page == Page.gestures && root.connected && !root.gesture-busy) {
+            root.read-gestures();
+        }
+    }
+    in-out property <bool> collapsed;
+    private property <length> pane-width: root.width - sidebar.width;
+    private property <length> content-width: clamp(pane-width - 72px, 654px, 1160px);
+    private property <length> margin: (pane-width - content-width) / 2;
+    private property <bool> compact-hero: root.page == Page.more;
+    private property <bool> overview-live: root.page == Page.overview && root.connected;
+    // Animate the change of layout, never the actual window size. Keep each
+    // page at its destination height while the upper edge slides into place.
+    private property <length> standard-y: root.height * 0.56;
+    private property <length> more-y: clamp(root.height * 0.36, 200px, 310px);
+    private property <length> overview-y: min(root.height - 326px, root.height * 0.46);
+    private property <length> target-y: compact-hero ? more-y : overview-live ? overview-y : standard-y;
+    private property <float> more-weight: root.compact-hero ? 1 : 0;
+    private property <float> overview-weight: root.overview-live ? 1 : 0;
+    animate more-weight, overview-weight {
+        duration: Motion.enabled ? 195ms : 0ms; easing: cubic-bezier(0.22, 0.78, 0.28, 1);
+    }
+    private property <length> panel-y: standard-y + (more-y - standard-y) * more-weight
+        + (overview-y - standard-y) * overview-weight;
+    private property <float> short-weight: overview-y < 325px ? overview-weight : 0;
+    private property <float> arrival: root.connected ? 1 : 0;
+    animate arrival { duration: Motion.enabled && root.connected ? 620ms : 0ms; easing: ease-out; }
+
+    callback sync-state();
+    callback minimize-window();
+    callback scan();
+    callback choose(int);
+    callback primary();
+    callback refresh();
+    callback bluetooth-settings();
+    callback filter(bool);
+
+    sidebar := Sidebar {
+        x: 0; y: 0; height: root.height;
+        page <=> root.page;
+        collapsed <=> root.collapsed;
+        narrow: root.width < 950px;
+        enabled: !root.overlay;
+        show-about => { root.about = true; }
+        toggle-size => { root.maximized = !root.maximized; }
+    }
+
+    // One continuous backdrop under the title, drag area and illustration.
+    hero := Rectangle {
+        visible: !root.configuring;
+        x: sidebar.width; y: 0;
+        width: root.pane-width; height: root.panel-y + 26px;
+        clip: true;
+        background: Theme.hero;
+
+        orb := Image {
+            width: art.width * 1.55; height: self.width;
+            x: art.x + (art.width - self.width) / 2;
+            y: art.y + (art.height - self.height) / 2;
+            source: @image-url("art/orbits.svg"); opacity: Theme.dark ? 0.68 : 1;
+        }
+        // One expanding ring at handshake. Battery and wearing updates do
+        // not restart it, and nothing keeps repainting after it fades out.
+        if root.arrival > 0 && root.arrival < 1 && root.connected && Motion.enabled: Rectangle {
+            width: art.width * (0.30 + root.arrival * 0.88); height: self.width;
+            x: art.x + (art.width - self.width) / 2;
+            y: art.y + (art.height - self.height) / 2;
+            border-radius: self.width / 2;
+            border-width: 1.5px; border-color: #cec8ff;
+            opacity: 0.68 * (1 - root.arrival);
+        }
+        art := ProductArt {
+            // Fade through the orbit background so the open case and the
+            // separate earbud silhouettes don't overlap at half opacity.
+            visible: root.model-mix < 0.52;
+            opacity: max(0, 1 - root.model-mix / 0.52);
+            x: root.margin + root.content-width * 0.76 - self.width / 2;
+            y: 52px + (root.panel-y - 52px - self.height) / 2;
+            width: min(root.content-width * 0.57, (root.panel-y - 50px) * 1.58);
+            height: self.width * 0.634;
+            style: root.art-style; photo: root.product-image; right-photo: root.right-image;
+        }
+
+        chip := Rectangle {
+            x: root.margin;
+            y: 55px + (root.panel-y - 55px - (194px - 49px * root.more-weight - 43px * root.short-weight)) / 2;
+            width: badge.preferred-width + 36px; height: 26px;
+            border-radius: 13px; background: #ffffff18;
+            if root.busy && Motion.enabled && !root.hidden-to-tray && !root.minimized: Rectangle {
+                private property <float> phase: mod(animation-tick(), 1100ms) / 1100ms;
+                width: 8px + 11px * self.phase; height: self.width;
+                x: 14.5px - self.width / 2; y: 13px - self.height / 2;
+                border-radius: self.width / 2; border-width: 1px;
+                border-color: #ffd895; opacity: 0.85 * (1 - self.phase);
+            }
+            Rectangle {
+                x: 11px; y: 10px; width: 7px; height: 7px; border-radius: 4px;
+                background: root.failed ? #ff9f91 : root.connected ? #64f6c4 : root.busy ? #ffd895 : #c4c1de;
+                animate background { duration: Motion.enabled && !root.failed ? 130ms : 0ms; }
+            }
+            badge := Text {
+                x: 24px; height: parent.height; text: root.status;
+                font-size: 12px; color: #faf9ff; font-weight: 550;
+                vertical-alignment: center;
+            }
+        }
+        // Fit longer model names, including the Free4 edition suffix.
+        name-metrics := Text {
+            visible: false; text: root.headline; font-size: 32px; font-weight: 660;
+        }
+        Text {
+            x: root.margin; y: chip.y + 40px - 11px * (root.more-weight + root.short-weight);
+            width: root.content-width * 0.52; height: 46px;
+            text: root.headline;
+            font-size: clamp(32px * ((self.width - 6px) / max(1px, name-metrics.preferred-width)),
+                21px, clamp(root.content-width * 0.04, 27px, 38px));
+            vertical-alignment: center;
+            font-weight: 660; color: #fff; overflow: elide;
+        }
+        if root.more-weight < 1: Text {
+            x: root.margin + 1px; y: chip.y + 94px - 18px * root.short-weight;
+            opacity: max(0, 1 - 3 * root.more-weight);
+            width: root.content-width * 0.49; height: 44px;
+            text: root.subtitle; color: #deddfa;
+            font-size: 14px; wrap: word-wrap;
+            vertical-alignment: top; overflow: elide;
+        }
+
+        // Only the interactive model captures drags above the window move area.
+        WindowMoveArea {
+            x: 6px; y: 6px; width: parent.width - 12px; height: root.panel-y - 6px;
+            TouchArea { double-clicked => { root.maximized = !root.maximized; } }
+        }
+        if root.model-ready && (root.show-model || root.model-mix > 0): InteractiveModel {
+            x: art.x; y: art.y; width: art.width; height: art.height;
+            enabled: !root.overlay && root.show-model;
+            frame: root.model-image;
+            reveal: max(0, (root.model-mix - 0.48) / 0.52);
+            begin-rotation => { root.begin-rotation(); }
+            end-rotation => { root.end-rotation(); }
+            rotate(dx, dy) => { root.rotate-model(dx, dy); }
+            reset => { root.reset-model(); }
+        }
+        if root.model-ready && root.art-style != ArtStyle.fallback: ModelSwitch {
+            x: min(parent.width - 14px, art.x + art.width + 34px) - self.width;
+            y: min(root.panel-y - 10px, art.y + art.height - 7px) - self.height;
+            enabled: !root.overlay;
+            show-model <=> root.show-model;
+        }
+
+        main-action := Action {
+            x: root.margin; y: chip.y + 151px - 63px * root.more-weight - 40px * root.short-weight;
+            height: 43px - 7px * (root.more-weight + root.short-weight);
+            width: 130px; border-radius: 12px;
+            enabled: !root.scanning && !root.overlay;
+            solid: true;
+            glyph: root.connected ? @image-url("art/power.svg") :
+                root.connecting ? @image-url("art/close.svg") :
+                root.has-device ? @image-url("art/device.svg") : @image-url("art/refresh.svg");
+            label: root.connected ? "断开连接" : root.connecting ? "取消连接" :
+                root.scanning ? "正在刷新" : root.has-device ? "连接耳机" : "刷新设备";
+            activated => { root.page = Page.overview; root.primary(); }
+        }
+        if !root.connected && !root.busy && (root.can-settings || root.has-device): Action {
+            x: main-action.x + main-action.width + 9px; y: main-action.y;
+            height: main-action.height; on-dark: true;
+            enabled: !root.overlay;
+            glyph: root.has-device ? @image-url("art/refresh.svg") : @image-url("art/jump.svg");
+            label: root.has-device ? "重新扫描" : "蓝牙设置";
+            activated => {
+                if (root.has-device) { root.scan(); } else { root.bluetooth-settings(); }
+            }
+        }
+    }
+
+    Action {
+        visible: !root.configuring;
+        x: caption.x - 28px - self.width; y: 13px; height: 34px;
+        glyph: @image-url("art/device.svg");
+        label: "设备列表";
+        on-dark: true;
+        enabled: !root.configuring && !root.overlay && !root.connecting && !root.connected;
+        activated => { root.picker = true; }
+    }
+    Rectangle {
+        visible: !root.configuring;
+        x: caption.x - 14px; y: 21px;
+        width: 1px; height: 18px; background: #ffffff45;
+    }
+
+    Rectangle {
+        visible: !root.configuring;
+        x: sidebar.width; y: root.panel-y;
+        width: root.pane-width; height: root.height - self.y;
+        border-top-left-radius: 24px; border-top-right-radius: 24px;
+        background: Theme.canvas;
+    }
+
+    if page == Page.overview: PageEntry {
+        x: sidebar.width; top: root.panel-y;
+        width: root.pane-width; height: root.height - root.target-y;
+        battery-head := Text {
+            x: root.margin + 1px; y: root.connected ? clamp(parent.height * 0.061 - 10px, 10px, 32px) : 20px;
+            text: "电量概览"; color: Theme.text;
+            font-size: 18px; font-weight: 650;
+            height: 32px; vertical-alignment: center;
+        }
+        Text {
+            x: root.margin + 100px;
+            y: battery-head.y; height: battery-head.height;
+            vertical-alignment: center;
+            text: root.timestamp; color: Theme.subtle; font-size: 12px;
+        }
+        Action {
+            x: parent.width - root.margin - self.width + 6px; y: battery-head.y - 2px;
+            glyph: @image-url("art/refresh.svg");
+            label: root.refreshing ? "读取中…" : "刷新状态";
+            enabled: root.connected && !root.refreshing && !root.overlay && !root.anc-busy && !root.eq-busy;
+            activated => {
+                if (root.art-style == ArtStyle.fallback || (root.art-color >= 0 &&
+                    (!root.model-ready || (root.art-style != ArtStyle.earbuds && root.art-style != ArtStyle.detail)))) {
+                    root.load-photo();
+                }
+                root.refresh();
+            }
+        }
+        cards := HorizontalLayout {
+            x: root.margin; y: battery-head.y + (root.connected ? clamp(parent.height * 0.12, 40px, 54px) : 46px);
+            width: root.content-width;
+            height: root.connected ? clamp(parent.height * 0.32, 104px, 192px) : min(230px, parent.height - self.y - 54px);
+            spacing: 14px;
+            Meter { caption: "左耳"; glyph: @image-url("art/left.svg"); reading: root.left; online: root.connected; }
+            Meter { caption: "右耳"; glyph: @image-url("art/right.svg"); reading: root.right; online: root.connected; }
+            Meter { caption: "充电盒"; glyph: @image-url("art/case.svg"); reading: root.case-level; online: root.connected; }
+        }
+        Image {
+            x: root.margin; y: note.y + 5px;
+            source: @image-url("art/info.svg"); width: 16px; height: 16px;
+            colorize: root.failed ? Theme.danger : Theme.subtle;
+        }
+        note := Text {
+            x: root.margin + 23px; y: cards.y + cards.height + (root.connected ? clamp(parent.height * 0.04 - 7px, 6px, 15px) : 11px);
+            height: 26px; width: cards.width - 23px; vertical-alignment: center;
+            text: root.footer; font-size: 12px; color: root.failed ? Theme.danger : Theme.muted; overflow: elide;
+        }
+        if root.connected: QuickControls {
+            x: root.margin; width: root.content-width;
+            y: cards.y + cards.height + clamp(parent.height * 0.118, 38px, 64px);
+            height: min(210px, parent.height - self.y - clamp(parent.height * 0.05, 14px, 34px));
+            enabled: !root.overlay;
+            mode: root.anc-mode; strength: root.anc-strength; anc-busy: root.anc-busy;
+            anc-warning: root.anc-warning; summary: root.anc-summary;
+            eq-busy: root.eq-busy; eq-ready: root.eq-ready; eq-warning: root.eq-warning;
+            preset: root.eq-name; slot: root.eq-slot; options: root.eq-options;
+            noise => { root.page = Page.noise; }
+            sound => { root.page = Page.sound; }
+            set-mode(index) => { root.set-anc(index); }
+            set-preset(index) => { root.set-eq(index); }
+        }
+    }
+    if page == Page.noise: PageEntry {
+        x: sidebar.width + root.margin; top: root.panel-y;
+        width: root.content-width; height: root.height - root.target-y;
+        NoisePanel {
+            width: parent.width; height: parent.height;
+            mode: root.anc-mode; strength: root.anc-strength; busy: root.anc-busy;
+            warning: root.anc-warning; summary: root.anc-summary; hint: root.anc-hint;
+            enabled: root.connected && !root.overlay;
+            refresh => { root.read-anc(); }
+            choose(index) => { root.set-anc(index); }
+        }
+    }
+    if page == Page.sound: PageEntry {
+        x: sidebar.width + root.margin; top: root.panel-y;
+        width: root.content-width; height: root.height - root.target-y;
+        SoundPanel {
+            width: parent.width; height: parent.height;
+            preset: root.eq-name; hint: root.eq-hint; warning: root.eq-warning;
+            ready: root.eq-ready;
+            options: root.eq-options; slot: root.eq-slot;
+            enabled: root.connected && !root.overlay && !root.eq-busy;
+            refresh => { root.read-eq(); }
+            choose(index) => { root.set-eq(index); }
+        }
+    }
+    if page == Page.gestures: PageEntry {
+        x: sidebar.width + root.margin; top: root.panel-y;
+        width: root.content-width; height: root.height - root.target-y;
+        GesturePanel {
+            width: parent.width; height: parent.height;
+            normal: root.gesture-normal; calls: root.gesture-calls;
+            busy: root.gesture-busy; warning: root.gesture-warning;
+            status: root.gesture-status; hint: root.gesture-hint;
+            enabled: root.connected && !root.overlay;
+            refresh => { root.read-gestures(); }
+            edit(value) => {
+                root.gesture-edit = value;
+                root.editing-gesture = true;
+            }
+        }
+    }
+    if page == Page.more: PageEntry {
+        x: sidebar.width + root.margin; top: root.panel-y;
+        width: root.content-width; height: root.height - root.target-y;
+        MorePanel {
+            width: parent.width; height: parent.height;
+            data: root.more-data; busy: root.more-busy; hint: root.more-hint;
+            warning: root.more-warning; status: root.more-status;
+            enabled: root.connected && !root.overlay;
+            refresh => { root.load-more(); }
+            locate => {
+                root.find-open = true;
+                if (root.find-phase != FindPhase.unconfirmed) { root.check-find(); }
+            }
+            edit(key) => { root.editing-more = key; }
+            change(key,value) => { root.set-more(key,value); }
+        }
+    }
+    if root.configuring: SettingsPanel {
+        x: sidebar.width; y: 0; width: root.pane-width; height: root.height;
+        enabled: !root.overlay;
+        animations: root.animations; system-animations: root.system-animations;
+        save-error: root.save-error;
+        toggle-size => { root.maximized = !root.maximized; }
+        tray-style: root.tray-style; close-to-tray: root.close-to-tray;
+        tray-available: root.tray-available;
+        open-panel => { root.open-panel(); }
+        autostart: root.autostart; autostart-available: root.autostart-available;
+        autostart-error: root.autostart-error;
+        start-hidden: root.start-hidden; auto-connect: root.auto-connect;
+        last-device: root.last-device;
+        set-autostart(enabled) => { root.set-autostart(enabled); }
+        update-startup(hidden, auto) => {
+            root.start-hidden = hidden;
+            root.auto-connect = auto;
+            root.save-preferences();
+        }
+        update(mode, animations, style, close) => {
+            root.theme-mode = mode;
+            root.animations = animations;
+            root.tray-style = style;
+            root.close-to-tray = close;
+            root.save-preferences();
+        }
+    }
+    if root.find-open: DialogOverlay {
+        immediate: true;
+        scrim: Theme.dark ? #02030ac2 : #100e2b91;
+        dismiss => { root.dismiss-find(); }
+        FindDialog {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            phase: root.find-phase;
+            available: root.find-available; left-state: root.left.status; right-state: root.right.status;
+            left-worn: root.left.in-ear; right-worn: root.right.in-ear;
+            dismiss => { root.dismiss-find(); }
+            check => { root.check-find(); }
+            play(left, right) => {
+                if (root.connected && root.find-available && root.find-phase == FindPhase.idle &&
+                    root.more-status == "" && !root.more-busy) { root.start-find(left, right); }
+            }
+            stop => { root.stop-find(); }
+        }
+    }
+    if root.editing-more == MoreKey.dual: DialogOverlay {
+        dismiss => { root.editing-more = MoreKey.none; }
+        DualDialog {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            cancel => { root.editing-more = MoreKey.none; }
+            confirm => {
+                root.editing-more = MoreKey.none;
+                if (root.connected && !root.more-busy && root.more-status == "") {
+                    root.set-more(MoreKey.dual,0);
+                }
+            }
+        }
+    }
+    if root.editing-gesture: DialogOverlay {
+        dismiss => { root.editing-gesture = false; }
+        GestureEditor {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            edit: root.gesture-edit;
+            cancel => { root.editing-gesture = false; }
+            apply(value) => {
+                root.editing-gesture = false;
+                if (root.connected && !root.gesture-busy && root.gesture-status == "") {
+                    root.set-gesture(root.gesture-edit, value);
+                }
+            }
+        }
+    }
+
+    if about: DialogOverlay {
+        dismiss => { root.about = false; }
+        Rectangle {
+            width: 398px; height: 336px;
+            x: (root.width - self.width) / 2; y: (root.height - self.height) / 2;
+            border-radius: 22px; background: Theme.card;
+            TouchArea {}
+            Image { x: 24px; y: 24px; width: 43px; height: 43px; source: @image-url("art/icon.svg"); }
+            Text { x: 78px; y: 21px; text: "OBudsMgr"; font-size: 20px; font-weight: 640; color: Theme.text; }
+            Text { x: 78px; y: 49px; text: "v" + root.version; font-size: 12px; color: Theme.subtle; }
+            Action { x: 294px; y: 25px; label: "关闭"; glyph: @image-url("art/close.svg"); activated => { root.about = false; } }
+            Text {
+                x: 26px; y: 87px; width: parent.width - 52px;
+                text: "第三方 OPPO 耳机管理工具。通过本机蓝牙读取电量，无需登录。";
+                font-size: 14px; color: Theme.body; wrap: word-wrap;
+            }
+            Rectangle {
+                x: 24px; y: 146px; width: parent.width - 48px; height: 166px;
+                background: Palette.background; border-radius: 12px;
+                AboutSlint { x: 8px; y: 10px; width: parent.width - 16px; height: parent.height - 20px; }
+            }
+        }
+    }
+    if picker: DialogOverlay {
+        dismiss => { root.picker = false; }
+        Rectangle {
+            width: 460px; height: 400px; border-radius: 22px;
+            x: (root.width - self.width) / 2; y: (root.height - self.height) / 2;
+            background: Theme.card;
+            TouchArea {}
+            Text { x: 24px; y: 25px; text: "已配对设备"; font-size: 19px; font-weight: 650; color: Theme.text; }
+            Action { x: 355px; y: 18px; label: "关闭"; glyph: @image-url("art/close.svg"); activated => { root.picker = false; } }
+            Text { x: 24px; y: 63px; text: "选择要管理的耳机。改过名称的耳机可在全部设备中找到。"; font-size: 13px; color: Theme.subtle; }
+            if root.devices.length == 0: Text {
+                y: 95px; width: 100%; height: 205px;
+                horizontal-alignment: center; vertical-alignment: center;
+                text: root.scanning ? "正在读取设备列表…" : root.show-all ? "没有已配对的蓝牙设备" : "暂未发现匹配的耳机";
+                color: Theme.subtle;
+            }
+            ScrollView {
+                x: 20px; y: 99px; width: 420px; height: 220px;
+                content-width: 400px;
+                VerticalLayout {
+                    width: 400px; alignment: start; spacing: 6px;
+                    for item[index] in root.devices: Rectangle {
+                        height: 64px; border-radius: 12px;
+                        accessible-role: button;
+                        accessible-label: item.name + " " + item.address;
+                        accessible-action-default => { if (!root.scanning) { root.picker = false; root.page = Page.overview; root.choose(index); } }
+                        background: row-touch.has-hover || row-key.has-focus ? Theme.tint : Theme.raised;
+                        Image { x: 14px; y: 22px; source: @image-url("art/device.svg"); width: 19px; height: 19px; colorize: Theme.accent; }
+                        Text { x: 46px; y: 11px; width: 244px; text: item.name; font-weight: 600; color: Theme.text; overflow: elide; }
+                        Text { x: 46px; y: 34px; text: item.address; font-size: 12px; color: Theme.muted; }
+                        Text { x: 297px; y: 23px; text: item.online ? "系统在线" : "已配对"; font-size: 12px; color: item.online ? Theme.success : Theme.muted; }
+                        Image { x: 370px; y: 23px; source: @image-url("art/chevron.svg"); width: 16px; height: 16px; colorize: Theme.subtle; }
+                        row-key := FocusScope {
+                            enabled: !root.scanning;
+                            key-pressed(event) => {
+                                    if (!self.enabled) { return reject; }
+                                if (event.text == Key.Return || event.text == " ") {
+                                    root.picker = false;
+                                    root.page = Page.overview;
+                                    root.choose(index);
+                                    return accept;
+                                }
+                                return reject;
+                            }
+                        }
+                        row-touch := TouchArea {
+                            enabled: !root.scanning;
+                            mouse-cursor: pointer;
+                            clicked => { root.picker = false; root.page = Page.overview; root.choose(index); }
+                        }
+                    }
+                }
+            }
+            Action {
+                x: 20px; y: 342px; label: root.show-all ? "仅显示耳机" : "显示全部设备";
+                glyph: @image-url("art/eye.svg"); accented: root.show-all;
+                activated => { root.filter(!root.show-all); }
+            }
+            Action { x: 325px; y: 342px; label: "刷新列表"; glyph: @image-url("art/refresh.svg"); outlined: true; enabled: !root.scanning; activated => { root.scan(); } }
+        }
+    }
+
+    // Keep system actions reachable even when a device or About sheet is open.
+    caption := CaptionControls {
+        x: root.width - self.width - 12px; y: 13px;
+        maximized: root.maximized;
+        minimize => { root.minimize-window(); }
+        toggle-size => { root.maximized = !root.maximized; }
+        quit => { root.close(); }
+    }
+}

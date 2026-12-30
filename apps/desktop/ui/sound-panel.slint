@@ -1,0 +1,143 @@
+import { Action } from "widgets.slint";
+import { Motion } from "motion.slint";
+import { Theme } from "theme.slint";
+
+export struct Preset { slot: int, name: string }
+
+export component PresetButton inherits Rectangle {
+    in property <bool> compact;
+    in property <bool> enabled;
+    in property <bool> selected;
+    in property <string> label;
+    callback activate();
+    background: selected ? (compact ? Theme.primary : Theme.tint) : touch.pressed ? Theme.pressed :
+        compact ? (touch.has-hover && enabled ? Theme.tint : Theme.raised) :
+        touch.has-hover && enabled ? Theme.hover : Theme.card;
+    border-width: keys.has-focus || (selected && !compact) ? 2px : compact ? 0px : 1px;
+    border-color: keys.has-focus ? Theme.accent : selected ? Theme.focus :
+        touch.has-hover && enabled ? Theme.focus.with-alpha(0.58) : Theme.border;
+    border-radius: compact ? 9px : 14px;
+    animate background { duration: Motion.enabled ? 110ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Motion.enabled ? 110ms : 0ms; easing: ease-out; }
+    accessible-role: button;
+    accessible-enabled: enabled;
+    accessible-label: label + (selected ? "，已选中" : "");
+    accessible-action-default => { if (root.enabled) { root.activate(); } }
+    Text {
+        private property <length> offset: Motion.enabled && touch.pressed ? 1px : 0px;
+        animate offset { duration: Motion.enabled ? 70ms : 0ms; easing: ease-out; }
+        y: (parent.height - self.height) / 2 + self.offset;
+        text: root.label; font-size: root.compact && parent.height < 46px ? 13px : 15px;
+        font-weight: root.selected ? 650 : 550;
+        color: root.selected ? (root.compact ? white : Theme.accent) : Theme.body;
+    }
+    if root.selected && !root.compact: Rectangle {
+        x: parent.width - 23px; y: 8px;
+        width: 15px; height: 15px; border-radius: 8px; background: Theme.primary;
+        Image { width: 12px; height: 12px; source: @image-url("art/tick.svg"); colorize: white; }
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (self.enabled && (event.text == Key.Return || event.text == " ")) {
+                if (!event.repeat) { root.activate(); }
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { if (root.enabled) { root.activate(); } }
+    }
+}
+
+export component SoundPanel inherits Rectangle {
+    in property <string> preset;
+    in property <string> hint;
+    in property <bool> enabled;
+    in property <bool> ready;
+    in property <bool> warning;
+    in property <[Preset]> options;
+    in property <int> slot;
+    callback refresh();
+    callback choose(int);
+    private property <bool> show-options: options.length > 0;
+    private property <length> gap: root.width < 740px ? 10px : 12px;
+
+    Text {
+        x: 1px; y: 15px; height: 32px;
+        text: "音效调节"; font-size: 18px; font-weight: 650; color: Theme.text;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        x: 90px; y: 19px; width: 74px; height: 24px;
+        background: Theme.tint; border-radius: 12px;
+        Text {
+            text: "大师调音";
+            color: Theme.accent; font-size: 12px; font-weight: 550;
+        }
+    }
+    Action {
+        x: parent.width - self.width + 6px; y: 13px;
+        enabled: root.enabled; label: "刷新音效";
+        glyph: @image-url("art/refresh.svg");
+        activated => { root.refresh(); }
+    }
+
+    card := Rectangle {
+        x: 0; y: 58px; width: root.show-options ? root.width * 0.32 : root.width;
+        height: min(236px, root.height - 105px);
+        background: @linear-gradient(107deg, Theme.card 23%, Theme.tint 100%);
+        border-width: 1px; border-color: Theme.border; border-radius: 18px;
+        clip: true;
+        accessible-role: text;
+        accessible-label: "大师调音，" + root.preset;
+        // Decorative waveform. The device reports a slot, not the EQ curve.
+        Image {
+            x: parent.width - self.width;
+            y: root.show-options ? parent.height - self.height + 1px : (parent.height - self.height) / 2;
+            width: parent.width * (root.show-options ? 1.08 : 0.64);
+            height: parent.height * (root.show-options ? 0.41 : 0.82); source: @image-url("art/sound-wave.svg");
+            image-fit: fill;
+            opacity: root.ready ? 1 : 0.31;
+            animate opacity { duration: Motion.enabled ? 180ms : 0ms; easing: ease-out; }
+        }
+        Text {
+            x: title.x + 1px; y: root.show-options ? parent.height * 0.12 : parent.height / 2 - 39px;
+            text: "当前预设"; color: Theme.muted; font-size: 14px; font-weight: 550;
+        }
+        title := Text {
+            x: root.show-options ? 22px : 32px;
+            y: root.show-options ? parent.height * 0.12 + 20px : parent.height / 2 - 13px;
+            height: 48px; vertical-alignment: center;
+            text: root.preset; font-size: clamp(root.width * 0.036, 24px, 32px);
+            color: root.ready ? Theme.text : Theme.subtle; font-weight: 660;
+        }
+    }
+    // Two rows for 4–6 options. Older firmware can expose just three.
+    for item[i] in root.options: PresetButton {
+        private property <int> first-row: root.options.length > 4 ? 3 : 2;
+        private property <bool> bottom: i >= first-row;
+        private property <int> columns: bottom ? root.options.length - first-row : first-row;
+        width: (root.width - card.width) / max(1, columns) - root.gap;
+        height: (card.height - root.gap) / 2;
+        x: card.width + root.gap + (bottom ? i - first-row : i) * (self.width + root.gap);
+        y: card.y + (bottom ? self.height + root.gap : 0px);
+        label: item.name;
+        enabled: root.enabled && root.ready;
+        selected: root.slot == item.slot;
+        activate => { if (self.enabled && !self.selected) { root.choose(item.slot); } }
+    }
+    Image {
+        x: 0; y: card.y + card.height + 14px;
+        source: @image-url("art/info.svg"); width: 16px; height: 16px;
+        colorize: root.warning ? Theme.danger : Theme.subtle;
+    }
+    Text {
+        x: 23px; y: card.y + card.height + 9px;
+        width: root.width - 23px; height: 26px; vertical-alignment: center;
+        text: root.hint; font-size: 12px; color: root.warning ? Theme.danger : Theme.muted;
+    }
+}
