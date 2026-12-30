@@ -5,7 +5,7 @@
 <h1 align="center">OBudsMgr</h1>
 
 <p align="center">
-  在 Windows 托盘查看 OPPO 耳机电量，切换降噪和音效。<br>
+  在 Windows 托盘查看 OPPO 耳机电量，切换降噪和音效。Linux 版已开放电量测试。<br>
   用 Rust、Slint 和 Tokio 开发的第三方桌面管理器。
 </p>
 
@@ -25,13 +25,24 @@
   </picture>
 </p>
 
+## 下载构建产物
+
+在 [GitHub Actions](https://github.com/LuoYingPiaoXue/OBudsMgr/actions/workflows/build.yml) 中打开一次成功的 **Build OBudsMgr**，在 **Artifacts** 区域下载与系统和处理器架构匹配的压缩包。登录 GitHub 后即可下载。
+
+| 系统 | 构建产物名称 | 解压后使用 |
+| --- | --- | --- |
+| Windows x64 / ARM64 | `OBudsMgr-版本-windows-x64` / `OBudsMgr-版本-windows-arm64` | 运行 `obudsmgr.exe` |
+| Linux x64 / ARM64 | `OBudsMgr-版本-linux-x64` / `OBudsMgr-版本-linux-arm64` | AppImage、DEB、RPM 三选一 |
+
+Linux 上用 `uname -m` 确认架构。输出 `x86_64` 时选 x64，输出 `aarch64` 时选 ARM64。Ubuntu、Debian 或 Armbian 可在解压目录执行 `sudo apt install ./obudsmgr_*.deb`。使用 AppImage 前执行 `chmod +x *.AppImage`。更多安装说明见[开发指南](docs/development.md#自动构建与打包)。
+
 ## 连接第一副耳机
 
-1. 在 Windows 蓝牙设置里完成配对，确认耳机已连上这台电脑。
-2. [构建程序](#从源码构建)后运行 `obudsmgr.exe`，点击 **连接耳机**。如果改过耳机名称，可从 **设备列表 → 显示全部设备** 中选择。
-3. 看到左右耳电量后，打开 **设置 → 启动与连接**，按需开启自动连接、开机自启和隐藏主窗口。这三项默认关闭。
+1. 在系统蓝牙设置里完成配对，确认耳机已连上这台电脑。
+2. 打开下载或[自行编译](#从源码构建)的 OBudsMgr，点击 **连接耳机**。如果改过耳机名称，可从 **设备列表 → 显示全部设备** 中选择。
+3. 看到左右耳电量后，打开 **设置 → 启动与连接**，按需开启自动连接。Windows 支持开机自启，托盘可用时还可开启隐藏主窗口。这三项默认关闭。
 
-**开机时耳机可以留在盒里。** 启用自动连接后，管理器会在后台等待上次成功连接的耳机，每隔约 5 秒检查一次系统蓝牙状态。等你开盖、Windows 连上耳机，管理器就会自动接入。手动断开后，它会等耳机离线再上线，避免立即连回。
+**开机时耳机可以留在盒里。** 启用自动连接后，管理器会在后台等待上次成功连接的耳机，每隔约 5 秒检查一次系统蓝牙状态。等你开盖、系统连上耳机，管理器就会自动接入。手动断开后，它会等耳机离线再上线，避免立即连回。
 
 ## 在桌面上能做什么
 
@@ -52,11 +63,11 @@
 
 ## 机型支持
 
-目前只有 **Windows** 实现了蓝牙通信。macOS 和 Linux 已预留传输接口。
+**Linux ARM64** 已在运行 Ubuntu 26.04 LTS 的 `gaokun3` 上完成首次实机验证。通过 BlueZ 连接 Enco Free4 丹拿版后，管理器能读取左右耳和充电盒电量。[查看实测记录](docs/protocol.md#linux-arm64-实测)。macOS 暂未实现蓝牙后端。
 
 | 耳机 | 可用功能 | 验证情况 |
 | --- | --- | --- |
-| Enco Free4 丹拿版 `06C010` | 电量与佩戴、降噪、音效、手势、查找和更多设置 | Windows 实机验证，固件 `138.138.105`。各项实测范围见[协议记录](docs/protocol.md) |
+| Enco Free4 丹拿版 `06C010` | 电量与佩戴、降噪、音效、手势、查找和更多设置 | Windows 实测固件 `138.138.105`。Linux ARM64 已实测连接和电量读取。各项实测范围见[协议记录](docs/protocol.md) |
 | Enco Free4 普通版 `068C10` | 基础读数、普通版音效、手势、查找和更多设置。未开放降噪读写 | 模拟会话验证，尚未实机确认 |
 | 其他型号 | 可以尝试读取电量、充电和佩戴状态，取决于耳机上报 | 兼容性未知 |
 
@@ -86,9 +97,20 @@ cargo build --release --locked
 
 没有配置 MSVC 时，可按[开发指南](docs/development.md#使用-windows-gnu-工具链)使用仓库内的 `dev.ps1` 和 Windows GNU 工具链构建。使用开机自启前，建议先把程序放在固定位置。
 
+### Linux 测试版
+
+在 Ubuntu、Debian 或 Armbian 上先用系统蓝牙设置配对并连上耳机。需要支持经典蓝牙和 RFCOMM 的适配器与内核，以及运行中的 BlueZ。安装稳定版 Rust 和[构建依赖](docs/development.md#linux-与-bluez)后，可在仓库根目录运行以下命令。
+
+```bash
+cargo build --release --locked
+./target/release/obudsmgr
+```
+
+从 **设备列表** 选择耳机，检查左右耳与充电盒的电量。盒子未上报时会显示未知。无桌面的开发板可单独使用[电量诊断工具](docs/development.md#linux-与-bluez)。首次测试请只运行一个管理器实例。没有可用托盘宿主时，关闭主窗口会退出程序。
+
 ## 数据与反馈
 
-- 蓝牙控制在本机完成。偏好和最近一副成功连接的耳机名称、蓝牙地址保存在 `%APPDATA%\OBudsMgr\preferences.json`。
+- 蓝牙控制在本机完成。偏好和最近一副成功连接的耳机名称、蓝牙地址在 Windows 上保存在 `%APPDATA%\OBudsMgr\preferences.json`，在 Linux 上默认保存在 `~/.config/OBudsMgr/preferences.json`，支持 `XDG_CONFIG_HOME`。
 - 图片和模型按需从网络加载。[EncoAPI](https://encoapi.tianli0.top/) 索引会收到型号和色号。资源请求不附带蓝牙名称、地址或序列号。详见[资源来源与缓存](docs/development.md#型号识别与资源来源)。
 - 遇到问题可以[提交 Issue](https://github.com/LuoYingPiaoXue/OBudsMgr/issues)，附上耳机型号、固件版本、Windows 版本和复现步骤。截图或日志中请遮盖蓝牙地址、设备名称等个人信息。
 

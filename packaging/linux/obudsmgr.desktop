@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=OBudsMgr
+GenericName=Earbud Manager
+GenericName[zh_CN]=耳机管理器
+Comment=Check battery levels and manage OPPO earbuds
+Comment[zh_CN]=查看电量并管理 OPPO 蓝牙耳机
+Exec=obudsmgr
+Icon=obudsmgr
+Terminal=false
+Categories=Utility;
+Keywords=Bluetooth;OPPO;Enco;Headset;Earbuds;
+Keywords[zh_CN]=蓝牙;耳机;电量;OPPO;Enco;

@@ -1,0 +1,59 @@
+name: obudsmgr
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+release: "1"
+maintainer: LuoYingPiaoXue <40785155+LuoYingPiaoXue@users.noreply.github.com>
+homepage: https://github.com/LuoYingPiaoXue/OBudsMgr
+license: GPL-3.0-only
+section: utils
+priority: optional
+description: Desktop manager for OPPO Bluetooth earbuds
+contents:
+  - src: target/release/obudsmgr
+    dst: /usr/bin/obudsmgr
+    file_info:
+      mode: 0755
+  - src: packaging/linux/obudsmgr.desktop
+    dst: /usr/share/applications/obudsmgr.desktop
+  - src: apps/desktop/ui/art/icon.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/obudsmgr.svg
+  - src: LICENSE
+    dst: /usr/share/doc/obudsmgr/copyright
+
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.36)
+      - libgcc-s1
+      - libssl3 | libssl3t64
+      - libfontconfig1
+      - libxkbcommon0
+      - libxkbcommon-x11-0
+      - libx11-6
+      - libx11-xcb1
+      - libxcursor1
+      - libxi6
+      - libwayland-client0
+      - libwayland-cursor0
+      - bluez
+      - ca-certificates
+    recommends:
+      - fonts-noto-cjk
+  rpm:
+    depends:
+      - glibc >= 2.36
+      - libgcc
+      - libssl.so.3()(64bit)
+      - libcrypto.so.3()(64bit)
+      - fontconfig
+      - libxkbcommon
+      - libxkbcommon-x11
+      - libX11
+      - libX11-xcb
+      - libXcursor
+      - libXi
+      - libwayland-client
+      - libwayland-cursor
+      - bluez
+      - ca-certificates

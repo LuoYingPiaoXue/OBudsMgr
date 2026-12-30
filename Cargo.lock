@@ -432,22 +432,27 @@ dependencies = [
 
 [[package]]
 name = "buds-protocol"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 
 [[package]]
 name = "buds-session"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "buds-protocol",
  "buds-transport",
  "tokio",
+ "zbus",
 ]
 
 [[package]]
 name = "buds-transport"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 dependencies = [
+ "async-io",
+ "futures-lite",
+ "rustix 1.1.7",
  "windows-sys 0.61.2",
+ "zbus",
 ]
 
 [[package]]
@@ -3200,7 +3205,7 @@ dependencies = [
 
 [[package]]
 name = "obudsmgr"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "buds-session",
  "bytemuck",
@@ -3219,6 +3224,7 @@ dependencies = [
  "tokio",
  "wgpu",
  "windows-sys 0.61.2",
+ "zbus",
  "zip",
 ]
 

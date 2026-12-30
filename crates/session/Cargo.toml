@@ -9,3 +9,6 @@ license.workspace = true
 buds-protocol.workspace = true
 buds-transport.workspace = true
 tokio.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = "5.19"

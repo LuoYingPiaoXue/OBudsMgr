@@ -75,7 +75,7 @@ impl App {
             if !was_online && window.get_connected() {
                 // Includes the first successful manual connection when there
                 // was no remembered device at startup.
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "linux"))]
                 if window.get_auto_connect() {
                     self.run(Command::AutoConnect(self.prefs.borrow().last_device));
                 }
@@ -307,7 +307,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         live,
     });
     app.bind(&ui);
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     if ui.get_auto_connect()
         && let Some(address) = app.prefs.borrow().last_device
     {
@@ -328,7 +328,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             prefs.start_hidden = ui.get_start_hidden();
             if prefs.auto_connect != ui.get_auto_connect() {
                 prefs.auto_connect = ui.get_auto_connect();
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "linux"))]
                 app.run(Command::AutoConnect(
                     prefs.last_device.filter(|_| prefs.auto_connect),
                 ));

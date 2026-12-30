@@ -22,6 +22,12 @@ Windows 使用 Bluetooth APIs 枚举已配对或在线的经典蓝牙设备，�
 
 读数格式可参照 [Enco Free4 协议笔记](https://github.com/uninner/EncoFree4-Control/blob/59267e5243e305502721dcd3efa70051f43e415a/docs/PROTOCOL.md#earbud-case-status) 和 [丹拿版 Windows 实测记录](https://github.com/biu-ykxl/oppo-enco-controller/blob/4cfd9767cdf9adfdd30de1f3fefed54d248e3226/docs/VERIFIED.md)。
 
+### Linux ARM64 实测
+
+在运行 Ubuntu 26.04 LTS 的 `gaokun3` 上，OBudsMgr 通过 BlueZ 连接了 OPPO Enco Free4（丹拿版）。实机照片中，双耳放在开盖的充电盒内，设备概览显示「已连接」，左耳 **100%**、右耳 **100%**、充电盒 **80%**。
+
+本次确认了桌面程序启动、管理连接和三路电量读取。充电标志变化、自动重连、3D 模型拖动和设置写入仍待单独验证。
+
 ### 晚开盖自动连接
 
 实测在 Free4 离线时启动程序，设备概览进入「等待连接」。随后开盖，让 Windows 建立蓝牙连接。管理器未经过手动点击便成功接入，左右耳和充电盒各上报 80%，双耳在盒内，盒盖已打开。

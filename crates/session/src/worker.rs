@@ -104,6 +104,9 @@ impl Worker {
                 if let Err(error) = result {
                     let reason = match (job, error.kind()) {
                         (_, ErrorKind::Unsupported) => error.to_string(),
+                        // The BlueZ backend supplies localized, address-free diagnostics.
+                        #[cfg(target_os = "linux")]
+                        (_, _) if error.get_ref().is_some() => error.to_string(),
                         (Job::Scan, _) => "无法读取设备列表，请检查系统蓝牙".into(),
                         (
                             _,

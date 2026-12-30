@@ -144,8 +144,34 @@ pub(super) fn bind_controls(panel: &TrayPanel, ui: &MainWindow) {
     });
 }
 
+// Slint registers the icon asynchronously. Without an SNI host, closing to
+// the tray would leave the user with no way to bring the window back.
+#[cfg(target_os = "linux")]
+fn tray_host_available() -> bool {
+    const WATCHER: &str = "org.kde.StatusNotifierWatcher";
+    let query = || -> zbus::Result<bool> {
+        let bus = zbus::blocking::connection::Builder::session()?
+            .method_timeout(Duration::from_millis(500))
+            .build()?;
+        let reply = bus.call_method(
+            Some(WATCHER),
+            "/StatusNotifierWatcher",
+            Some("org.freedesktop.DBus.Properties"),
+            "Get",
+            &(WATCHER, "IsStatusNotifierHostRegistered"),
+        )?;
+        let value = reply.body().deserialize::<zbus::zvariant::OwnedValue>()?;
+        Ok(bool::try_from(value).unwrap_or(false))
+    };
+    query().unwrap_or(false)
+}
+
 impl DesktopTray {
     pub fn new() -> Option<Self> {
+        #[cfg(target_os = "linux")]
+        if !tray_host_available() {
+            return None;
+        }
         let panel = TrayPanel::new().ok()?;
         let icon = Tray::new().ok()?;
         icon.show().ok()?;

@@ -2,6 +2,38 @@
 
 [项目首页](../README.md) · [使用指南](guide.md) · [协议与实测](protocol.md)
 
+## 自动构建与打包
+
+[Build OBudsMgr](../.github/workflows/build.yml) 在推送到 `main`、推送 `v*` 标签以及向 `main` 提交 PR 时运行。也可以在 **Actions → Build OBudsMgr → Run workflow** 选择分支手动构建。四个任务独立运行，成功的任务各上传一个 ZIP。工作流仅申请仓库读取权限，不会发布 Release。
+
+| 构建任务 | GitHub 运行器 | 可用文件 |
+| --- | --- | --- |
+| Windows x64 | `windows-2025` | x64 MSVC 便携版 `obudsmgr.exe` |
+| Windows ARM64 | `windows-11-arm` | ARM64 MSVC 便携版 `obudsmgr.exe` |
+| Linux x64 | `ubuntu-24.04` | x86_64 AppImage、amd64 DEB、x86_64 RPM |
+| Linux ARM64 | `ubuntu-24.04-arm` | aarch64 AppImage、arm64 DEB、aarch64 RPM |
+
+版本号来自 Cargo 工作区，准备版本标签时应先更新根目录的 `Cargo.toml` 和 `Cargo.lock`。每个 ZIP 均附带 `SHA256SUMS`、许可证和当前提交的源码归档。Linux 在解压目录运行 `sha256sum -c SHA256SUMS`，然后按发行版选择一种格式。
+
+- Debian、Ubuntu 和 Armbian 使用 `sudo apt install ./obudsmgr_*.deb`。
+- Fedora 使用 `sudo dnf install ./obudsmgr-*.rpm`。
+- AppImage 可直接运行 `chmod +x OBudsMgr-*.AppImage` 和 `./OBudsMgr-*.AppImage`。如果系统没有 FUSE，可尝试 `./OBudsMgr-*.AppImage --appimage-extract-and-run`。AppImage 自带 OpenSSL 3，仍需主机的图形环境、字体、BlueZ 和系统 D-Bus。
+
+### 本地复现 Linux 打包
+
+工作流在两个架构上均使用 Debian 12（`rust:1-bookworm`）原生编译。DEB 和 RPM 以 glibc 2.36 为基线。请在相同架构的 Debian 12 环境中安装下文的编译依赖，然后从仓库根目录执行以下命令。
+
+```bash
+sudo apt install binutils curl desktop-file-utils jq librsvg2-bin rpm squashfs-tools
+cargo build --release --locked -p obudsmgr
+bash packaging/linux/fetch-tools.sh
+version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "obudsmgr").version')
+bash packaging/linux/package.sh "$version" "$(dpkg --print-architecture)"
+(cd dist && sha256sum -c SHA256SUMS)
+```
+
+打包工具来自 [nFPM](https://github.com/goreleaser/nfpm/releases/tag/v2.49.2) 和 [AppImage Type 2 runtime](https://github.com/AppImage/type2-runtime/releases/tag/20251108)。升级时同步更新 `fetch-tools.sh` 中的版本及两种架构的 SHA-256。工作流验证程序和安装包的架构、菜单入口、图标及可执行文件，并用运行时自身解包 AppImage。
+
 ## 使用 Windows MSVC 工具链
 
 在 Windows x64 上安装支持 Rust 2024 edition 的稳定版 Rust、Visual Studio C++ 构建工具和 Windows SDK。以下命令均在包含 `Cargo.toml` 的仓库根目录执行，默认运行桌面应用。
@@ -32,6 +64,32 @@ rustup component add llvm-tools-preview clippy --toolchain stable-x86_64-pc-wind
 
 两种方式生成的发布版程序都位于 `target\release\obudsmgr.exe`。调试版会保留终端。更新程序前请从托盘右键菜单退出正在运行的版本。
 
+## Linux 与 BlueZ
+
+Ubuntu、Debian、Armbian 的原生构建使用稳定版 Rust。以下是基于 Debian 12 的桌面构建示例。运行桌面版还需要 X11 或 Wayland 会话，中文界面建议安装中文字体。
+
+```bash
+sudo apt install build-essential pkg-config libfontconfig-dev libssl-dev libxkbcommon0 fonts-noto-cjk bluez
+cargo build --locked --release -p obudsmgr
+./target/release/obudsmgr
+```
+
+使用普通用户运行管理器。BlueZ 负责配对和音频。先在系统中连上耳机，退出其他管理器，再运行下面的诊断命令。第一条列出配对设备，第二条用实际地址替换示例地址。诊断程序只依赖核心库，可以在没有图形界面的板卡上单独构建。请勿在分享输出时泄露蓝牙地址或自定义名称。
+
+```bash
+cargo run --locked -p buds-session --example battery
+OBUDSMGR_BLUEZ_DEBUG=1 cargo run --locked -p buds-session --example battery -- 01:23:45:67:89:AB
+```
+
+`OBUDSMGR_BLUEZ_DEBUG=1` 将管理服务的 UUID、连接阶段和 D-Bus 错误名输出到标准错误，方便区分主、备服务的结果。Linux 后端从系统总线的 `ObjectManager` 获取已配对设备，每次连接单独注册客户端 Profile 并调用 `ConnectProfile`。BlueZ 查询 SDP 信道后，通过 `NewConnection` 交付 RFCOMM 描述符。断开时只关闭本程序的字节流并注销 Profile，保留系统音频。
+
+常规测试使用 Unix 套接字对。安装了 `dbus-daemon` 时还可单独运行端到端测试，它启动私有总线和模拟 BlueZ，覆盖设备枚举、备用 UUID、描述符传递、三路电量、充电标志和断开清理。
+
+```bash
+cargo test --locked -p buds-transport -p buds-session -p buds-protocol
+cargo test --locked -p buds-session --test linux_bluez -- --ignored
+```
+
 ## 代码结构
 
 | 路径 | 职责 |
@@ -43,7 +101,7 @@ rustup component add llvm-tools-preview clippy --toolchain stable-x86_64-pc-wind
 | `crates/session` | Tokio 会话、后台阻塞 I/O、命令和状态通道、超时、刷新 |
 | `crates/transport` | 设备枚举与 RFCOMM 字节流，按目标平台选用实现 |
 
-新增后端时，参考 `crates/transport/src/lib.rs` 中的 `Transport` 与 `Link`。在 `macos.rs` 或 `linux.rs` 实现配对设备枚举与按 UUID 打开字节流，分别可用 IOBluetooth、BlueZ。连接要有超时，读取应定期返回超时，以便响应取消与后续查询。预留模块当前明确返回 `Unsupported`。
+新增后端时，参考 `crates/transport/src/lib.rs` 中的 `Transport` 与 `Link`。Windows 使用 Winsock，Linux 使用 BlueZ，macOS 的 `macos.rs` 目前返回 `Unsupported`。连接要有超时，读取应定期返回超时，以便响应取消与后续查询。
 
 侧栏导航位于 `apps/desktop/ui/sidebar.slint`，手势界面位于 `apps/desktop/ui/gestures.slint`。自绘窗口控件位于 `apps/desktop/ui/titlebar.slint`。后台自动连接的轮询、重试和手动断开逻辑见 [`presence.rs`](../crates/session/src/presence.rs)。
 

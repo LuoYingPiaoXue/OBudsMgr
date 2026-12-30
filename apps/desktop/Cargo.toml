@@ -21,6 +21,9 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 slint = { version = "1.19", default-features = false, features = ["std", "unstable-winit-030", "renderer-software", "system-tray", "compat-1-2"] }
 tokio.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5.19"
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = [
     "Win32_Graphics_Gdi",
