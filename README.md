@@ -14,7 +14,8 @@
   <a href="#从源码构建">从源码构建</a> ·
   <a href="docs/guide.md">使用指南</a> ·
   <a href="docs/development.md">开发指南</a> ·
-  <a href="docs/protocol.md">协议与实测</a>
+  <a href="docs/protocol.md">协议与实测</a> ·
+  <a href="#许可证">GPL-3.0-only</a>
 </p>
 
 <p align="center">
@@ -91,4 +92,14 @@ cargo build --release --locked
 - 图片和模型按需从网络加载。[EncoAPI](https://encoapi.tianli0.top/) 索引会收到型号和色号。资源请求不附带蓝牙名称、地址或序列号。详见[资源来源与缓存](docs/development.md#型号识别与资源来源)。
 - 遇到问题可以[提交 Issue](https://github.com/LuoYingPiaoXue/OBudsMgr/issues)，附上耳机型号、固件版本、Windows 版本和复现步骤。截图或日志中请遮盖蓝牙地址、设备名称等个人信息。
 
-OBudsMgr 是独立开发的非官方项目，与 OPPO、欢律及丹拿无隶属关系。相关商标和产品素材归各自权利人所有。感谢 [QuickBuds](https://github.com/spizganed/QuickBuds)、[EncoFree4-Control](https://github.com/uninner/EncoFree4-Control) 等项目公开的[协议资料与实测记录](docs/protocol.md#参考资料)。
+## 许可证
+
+OBudsMgr 的原创代码、文档和界面资源采用 [GNU 通用公共许可证第 3 版](LICENSE)（`GPL-3.0-only`），仅适用第 3 版。
+
+分发本程序或修改版时，请保留相关版权声明并附上许可证全文。分发可执行文件时，还需按许可证第 6 条向接收者提供获取完整对应源码的方式。
+
+第三方依赖遵循各自的许可证。运行时下载的耳机图片、3D 模型以及截图中展示的第三方素材和商标归各自权利人所有，不在本项目的授权范围内。
+
+## 声明与致谢
+
+OBudsMgr 是独立开发的非官方项目，与 OPPO、欢律及丹拿无隶属关系。感谢 [QuickBuds](https://github.com/spizganed/QuickBuds)、[EncoFree4-Control](https://github.com/uninner/EncoFree4-Control) 等项目公开的[协议资料与实测记录](docs/protocol.md#参考资料)。

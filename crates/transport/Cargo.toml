@@ -3,6 +3,7 @@ name = "buds-transport"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = [

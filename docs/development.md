@@ -97,4 +97,4 @@ $env:OBUDS_PREVIEWS = (Resolve-Path target\previews).Path
 
 ## 界面与参考资料
 
-界面由 [Slint](https://slint.dev/) 构建，「关于」页包含内置的 AboutSlint 组件。项目暂未指定开源许可证。通信资料、支持范围和实机回包见[协议与实测](protocol.md)。
+界面由 [Slint](https://slint.dev/) 构建，「关于」页包含内置的 AboutSlint 组件。OBudsMgr 采用 [GPL-3.0-only](../LICENSE)，具体授权范围见[项目首页](../README.md#许可证)。通信资料、支持范围和实机回包见[协议与实测](protocol.md)。

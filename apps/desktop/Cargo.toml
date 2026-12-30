@@ -3,6 +3,7 @@ name = "obudsmgr"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [dependencies]
 buds-session.workspace = true
