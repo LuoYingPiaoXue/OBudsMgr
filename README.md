@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/LuoYingPiaoXue/OBudsMgr/releases">下载</a> ·
   <a href="#机型支持">机型支持</a> ·
   <a href="#从源码构建">从源码构建</a> ·
   <a href="docs/guide.md">使用指南</a> ·
@@ -25,16 +26,31 @@
   </picture>
 </p>
 
-## 下载构建产物
+## 下载与安装
 
-在 [GitHub Actions](https://github.com/LuoYingPiaoXue/OBudsMgr/actions/workflows/build.yml) 中打开一次成功的 **Build OBudsMgr**，在 **Artifacts** 区域下载与系统和处理器架构匹配的压缩包。登录 GitHub 后即可下载。
+在 [GitHub Releases](https://github.com/LuoYingPiaoXue/OBudsMgr/releases) 选择版本，按系统和架构下载一个文件。带 **Pre-release** 标记的版本供测试使用。每个版本附有 `SHA256SUMS` 校验清单。
 
-| 系统 | 构建产物名称 | 解压后使用 |
+| 系统 | x64 | ARM64 |
 | --- | --- | --- |
-| Windows x64 / ARM64 | `OBudsMgr-版本-windows-x64` / `OBudsMgr-版本-windows-arm64` | 运行 `obudsmgr.exe` |
-| Linux x64 / ARM64 | `OBudsMgr-版本-linux-x64` / `OBudsMgr-版本-linux-arm64` | AppImage、DEB、RPM 三选一 |
+| Windows | `windows-x64.zip` | `windows-arm64.zip` |
+| Ubuntu、Debian、Armbian | `amd64.deb` | `arm64.deb` |
+| Fedora 等 RPM 发行版 | `x86_64.rpm` | `aarch64.rpm` |
+| Linux 便携版 | `x86_64.AppImage` | `aarch64.AppImage` |
 
-Linux 上用 `uname -m` 确认架构。输出 `x86_64` 时选 x64，输出 `aarch64` 时选 ARM64。Ubuntu、Debian 或 Armbian 可在解压目录执行 `sudo apt install ./obudsmgr_*.deb`。使用 AppImage 前执行 `chmod +x *.AppImage`。更多安装说明见[开发指南](docs/development.md#自动构建与打包)。
+Windows 解压后运行 `obudsmgr.exe`。Linux 上用 `uname -m` 确认架构，输出 `x86_64` 时选 x64，输出 `aarch64` 时选 ARM64。使用 AppImage 前请赋予执行权限。详见[安装说明](docs/development.md#自动构建与打包)。
+
+想试用尚未发布的改动，可登录 GitHub，从 [Actions](https://github.com/LuoYingPiaoXue/OBudsMgr/actions/workflows/build.yml) 的 **Artifacts** 下载构建产物。
+
+### 发布新版本
+
+维护者在准备发布的提交上打标签并推送即可。以下命令以第二个 Alpha 版为例，推送标签会触发公开发布。
+
+```bash
+git tag -a v0.1.0-alpha.2 -m "OBudsMgr 0.1.0 Alpha 2"
+git push origin refs/tags/v0.1.0-alpha.2
+```
+
+四个构建任务和校验全部通过后，`v0.1.0-alpha.2`、`v0.1.0-beta.1` 和 `v0.1.0-rc.1` 会自动标记为 **Pre-release**，`v0.1.0` 会正式发布。版本号由标签决定，详见[发布与预演](docs/development.md#发布与预演)。
 
 ## 连接第一副耳机
 

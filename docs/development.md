@@ -4,7 +4,7 @@
 
 ## 自动构建与打包
 
-[Build OBudsMgr](../.github/workflows/build.yml) 在推送到 `main`、推送 `v*` 标签以及向 `main` 提交 PR 时运行。也可以在 **Actions → Build OBudsMgr → Run workflow** 选择分支手动构建。四个任务独立运行，成功的任务各上传一个 ZIP。工作流仅申请仓库读取权限，不会发布 Release。
+[Build OBudsMgr](../.github/workflows/build.yml) 在推送到 `main`、推送 `v*` 标签以及向 `main` 提交 PR 时运行。也可以在 **Actions → Build OBudsMgr → Run workflow** 手动构建。四个任务独立运行，成功的任务各上传一个 ZIP。全部成功后，工作流核对四份产物，为 GitHub Release 准备八个下载文件及 `SHA256SUMS`。只有推送版本标签时才会运行具有仓库内容写入权限的发布任务。
 
 | 构建任务 | GitHub 运行器 | 可用文件 |
 | --- | --- | --- |
@@ -13,11 +13,41 @@
 | Linux x64 | `ubuntu-24.04` | x86_64 AppImage、amd64 DEB、x86_64 RPM |
 | Linux ARM64 | `ubuntu-24.04-arm` | aarch64 AppImage、arm64 DEB、aarch64 RPM |
 
-版本号来自 Cargo 工作区，准备版本标签时应先更新根目录的 `Cargo.toml` 和 `Cargo.lock`。每个 ZIP 均附带 `SHA256SUMS`、许可证和当前提交的源码归档。Linux 在解压目录运行 `sha256sum -c SHA256SUMS`，然后按发行版选择一种格式。
+每个 Actions 构建 ZIP 均附带 `SHA256SUMS`、许可证和当前提交的源码归档。Linux 在解压目录运行 `sha256sum -c SHA256SUMS`，然后按发行版选择一种格式。直接从 [Releases](https://github.com/LuoYingPiaoXue/OBudsMgr/releases) 下载时，选择单个安装包即可。若同时下载了该版本的校验清单，可用 `sha256sum --check --ignore-missing SHA256SUMS` 校验当前目录已有的文件。
 
 - Debian、Ubuntu 和 Armbian 使用 `sudo apt install ./obudsmgr_*.deb`。
 - Fedora 使用 `sudo dnf install ./obudsmgr-*.rpm`。
 - AppImage 可直接运行 `chmod +x OBudsMgr-*.AppImage` 和 `./OBudsMgr-*.AppImage`。如果系统没有 FUSE，可尝试 `./OBudsMgr-*.AppImage --appimage-extract-and-run`。AppImage 自带 OpenSSL 3，仍需主机的图形环境、字体、BlueZ 和系统 D-Bus。
+
+### 发布与预演
+
+在 [Actions → Build OBudsMgr](https://github.com/LuoYingPiaoXue/OBudsMgr/actions/workflows/build.yml) 点击 **Run workflow**，选择 `main` 并填写可选的 `preview_tag`，例如 `v0.1.0-beta.1`。预演会使用该版本编译、打包、校验并上传 `release-files` 供检查。手动运行不会创建标签或公开 Release。
+
+| 标签示例 | GitHub 发布类型 |
+| --- | --- |
+| `v0.1.0-alpha.2` | Alpha 预发布 |
+| `v0.1.0-beta.1` | Beta 预发布 |
+| `v0.1.0-rc.1` | 候选预发布 |
+| `v0.1.0` | 正式发布 |
+
+标签以小写 `v` 开头，主版本、次版本和修订号之间用点分隔。预发布还要加小写的 `-alpha.N`、`-beta.N` 或 `-rc.N`。数字不带多余的前导零，其他格式不会发布。
+
+发布前先提交代码并推送到 `main`。在仓库根目录检查工作区和最近一次提交，确保当前 `HEAD` 就是目标版本。标签只包含已经提交的内容。
+
+```bash
+git switch main
+git pull --ff-only
+git status --short
+git log -1 --oneline
+git tag -a v0.1.0-alpha.2 -m "OBudsMgr 0.1.0 Alpha 2"
+git push origin refs/tags/v0.1.0-alpha.2
+```
+
+最后一条命令只推送这个标签。发布任务会再次核对远程标签指向的提交，创建带有下载表格和自动更新说明的草稿，上传两份 Windows ZIP、六份 Linux 安装包与校验清单。GitHub 返回的九个文件摘要全部匹配后才公开发布。
+
+- **上传中断**时在原 Actions 运行页选择 **Re-run failed jobs**。同一次运行会续传自己的草稿，保留其他草稿和已公开的 Release。
+- **已发布版本需要修复**时提交改动并递增版本号，例如从 `alpha.2` 升到 `alpha.3`。请勿移动已发布的标签。
+- **复现标签构建**时，源码归档保留提交原貌。请在干净的源码副本里用 Python 3.11 或更高版本执行 `python3 .github/scripts/version.py v0.1.0-alpha.2`，再按下文构建。Windows 可用 `python`。脚本会在当前副本中同步 `Cargo.toml` 和 `Cargo.lock` 的工作区版本。CI 只修改临时副本，不回写仓库。普通分支构建继续使用提交里的版本号。
 
 ### 本地复现 Linux 打包
 
