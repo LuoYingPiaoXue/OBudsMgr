@@ -98,8 +98,10 @@ rustup component add llvm-tools-preview clippy --toolchain stable-x86_64-pc-wind
 
 Ubuntu、Debian、Armbian 的原生构建使用稳定版 Rust。以下是基于 Debian 12 的桌面构建示例。运行桌面版还需要 X11 或 Wayland 会话，中文界面建议安装中文字体。
 
+X11 默认使用软件渲染。原生 Wayland 使用 EGL 和 OpenGL ES 绘制透明圆角。如果驱动无法初始化，可执行 `SLINT_BACKEND=winit-software ./obudsmgr`，此时 Wayland 下主窗口和快捷面板会改用直角，避免边缘出现黑块。
+
 ```bash
-sudo apt install build-essential pkg-config libfontconfig-dev libssl-dev libxkbcommon0 fonts-noto-cjk bluez
+sudo apt install build-essential pkg-config libfontconfig-dev libssl-dev libxkbcommon0 libwayland-egl1 libegl1 libgles2 fonts-noto-cjk bluez
 cargo build --locked --release -p obudsmgr
 ./target/release/obudsmgr
 ```

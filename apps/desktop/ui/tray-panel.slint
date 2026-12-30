@@ -1,6 +1,6 @@
 import { Theme, ThemeMode } from "theme.slint";
 import { Motion } from "motion.slint";
-import { Action, Reading } from "widgets.slint";
+import { Action, Reading, RoundedWindow } from "widgets.slint";
 import { QuickControls } from "quick-controls.slint";
 import { Preset } from "sound-panel.slint";
 
@@ -57,14 +57,13 @@ component MiniMeter inherits Rectangle {
     }
 }
 
-export component TrayPanel inherits Window {
-    no-frame: true;
+export component TrayPanel inherits RoundedWindow {
+    in property <bool> rounded <=> root.rounded-corners;
     always-on-top: true;
     width: 376px; height: 450px;
     title: "OBudsMgr 快捷面板";
     icon: @image-url("art/icon.svg");
     default-font-size: 14px;
-    background: Theme.canvas;
 
     in-out property <ThemeMode> theme-mode <=> Theme.mode;
     in-out property <bool> animations <=> Motion.animations;

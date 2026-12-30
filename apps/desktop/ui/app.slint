@@ -5,7 +5,7 @@ export { TrayPanel } from "tray-panel.slint";
 export { ThemeMode }
 import { CaptionControls } from "titlebar.slint";
 import { Motion, PageEntry } from "motion.slint";
-import { Action, Meter, Reading } from "widgets.slint";
+import { Action, Meter, Reading, RoundedWindow } from "widgets.slint";
 import { ScrollView, AboutSlint, Palette } from "std-widgets.slint";
 import { Page, Sidebar } from "sidebar.slint";
 import { GesturePanel, GestureRow, GestureEdit, GestureOption, GestureEditor } from "gestures.slint";
@@ -74,12 +74,11 @@ component DialogOverlay inherits FocusScope {
     }
 }
 
-export component MainWindow inherits Window {
+export component MainWindow inherits RoundedWindow {
+    in property <bool> rounded <=> root.rounded-corners;
     title: "OBudsMgr";
     icon: @image-url("art/icon.svg");
-    no-frame: true;
-    resize-border-width: self.maximized ? 0px : 6px;
-    background: Theme.canvas;
+    resize-border-width: self.maximized || self.full-screen ? 0px : 6px;
     min-width: 766px; min-height: 554px;
     preferred-width: 1064px; preferred-height: 606px;
     default-font-size: 14px;

@@ -1,6 +1,20 @@
 import { Motion } from "motion.slint";
 import { Theme } from "theme.slint";
 
+// Clip the complete surface, including the sidebar and modal scrims.
+export component RoundedWindow inherits Window {
+    no-frame: true;
+    background: transparent;
+    in property <bool> rounded-corners: true;
+    Rectangle {
+        width: root.width; height: root.height;
+        background: Theme.canvas;
+        border-radius: root.rounded-corners && !root.maximized && !root.full-screen ? 16px : 0px;
+        clip: true;
+        @children
+    }
+}
+
 export struct Reading {
     level: int,
     charging: bool,

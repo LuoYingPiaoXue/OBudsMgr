@@ -6,6 +6,23 @@ use slint::{Model, PhysicalSize};
 /// Optionally export the actual Slint render for visual review.
 fn snapshot(window: &impl ComponentHandle, name: &str) {
     let pixels = window.window().take_snapshot().unwrap();
+    let width = pixels.width() as usize;
+    let last = pixels.as_slice().len() - 1;
+    let square = window.window().is_maximized() || window.window().is_fullscreen();
+    for corner in [0, width - 1, last + 1 - width, last] {
+        assert_eq!(
+            pixels.as_slice()[corner].a,
+            if square { 255 } else { 0 },
+            "{name} corner {corner}"
+        );
+    }
+    // Cropping the entire perimeter would also leave the corners transparent.
+    assert_eq!(pixels.as_slice()[width / 2].a, 255, "{name} top edge");
+    assert_eq!(
+        pixels.as_slice()[last - width / 2].a,
+        255,
+        "{name} bottom edge"
+    );
     if name.starts_with("tray-") {
         assert_eq!((pixels.width(), pixels.height()), (376, 450));
     } else {
@@ -75,6 +92,14 @@ fn exercise_panel(ui: &MainWindow, sent: &mut mpsc::Receiver<Command>) {
     panel.set_theme_mode(ThemeMode::Dark);
     settle();
     snapshot(&panel, "tray-dark");
+    ui.set_rounded(false);
+    tray::sync_panel(&panel, ui);
+    for surface in [ui.window(), panel.window()] {
+        let frame = surface.take_snapshot().unwrap();
+        assert_eq!(frame.as_slice()[0].a, 255);
+    }
+    ui.set_rounded(true);
+    tray::sync_panel(&panel, ui);
     click(&panel, 63., 229.);
     settle();
     assert!(sent.try_recv().is_err());
@@ -1492,8 +1517,13 @@ fn desktop_flow_and_snapshots() {
     assert!(!ui.window().is_maximized());
     click(&ui, 691., 30.);
     assert!(ui.window().is_maximized());
+    snapshot(&ui, "maximized");
     click(&ui, 691., 30.);
     assert!(!ui.window().is_maximized());
+    snapshot(&ui, "restored");
+    ui.window().set_fullscreen(true);
+    snapshot(&ui, "fullscreen");
+    ui.window().set_fullscreen(false);
     tap(&ui, 300., 29.);
     assert!(!ui.window().is_maximized());
     i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(80));

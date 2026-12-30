@@ -64,6 +64,7 @@ fn show_main(ui: &MainWindow, page: Option<Page>) {
 }
 
 pub(super) fn sync_panel(panel: &TrayPanel, ui: &MainWindow) {
+    panel.set_rounded(ui.get_rounded());
     panel.set_theme_mode(ui.get_theme_mode());
     panel.set_animations(ui.get_motion_enabled());
     panel.set_headline(ui.get_headline());

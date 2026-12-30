@@ -264,6 +264,36 @@ impl App {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn linux_window() -> Result<MainWindow, slint::PlatformError> {
+    // Match winit's display selection. Only native Wayland needs EGL for
+    // transparent corners. Keep X11 usable without an OpenGL driver.
+    let wayland = ["WAYLAND_DISPLAY", "WAYLAND_SOCKET"]
+        .iter()
+        .any(|key| std::env::var_os(key).is_some_and(|value| !value.is_empty()));
+    let backend = std::env::var("SLINT_BACKEND")
+        .unwrap_or_default()
+        .to_lowercase();
+    if backend.is_empty() {
+        let renderer = if wayland { "femtovg" } else { "software" };
+        slint::BackendSelector::new()
+            .renderer_name(renderer.into())
+            .select()?;
+    }
+    let ui = MainWindow::new()?;
+    // softbuffer on Wayland uses XRGB. An explicit software override
+    // should retain solid corners instead of showing black cutouts.
+    if wayland
+        && matches!(
+            backend.as_str(),
+            "software" | "sw" | "winit-software" | "winit-sw"
+        )
+    {
+        ui.set_rounded(false);
+    }
+    Ok(ui)
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -271,6 +301,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
     #[cfg(windows)]
     let at_login = std::env::args_os().skip(1).any(|arg| arg == "--autostart");
+    #[cfg(target_os = "linux")]
+    let ui = linux_window()?;
+    #[cfg(not(target_os = "linux"))]
     let ui = MainWindow::new()?;
     #[cfg(windows)]
     if tray::windows::wake_existing(&ui, at_login) {

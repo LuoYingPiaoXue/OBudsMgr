@@ -22,6 +22,8 @@ slint = { version = "1.19", default-features = false, features = ["std", "unstab
 tokio.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# Wayland's software surface is XRGB. Use an alpha-capable EGL surface there.
+slint = { version = "1.19", default-features = false, features = ["renderer-femtovg"] }
 zbus = "5.19"
 
 [target.'cfg(windows)'.dependencies]
